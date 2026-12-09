@@ -134,6 +134,15 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
         persistAndEmit(current.copy(rows = newRows))
     }
 
+    fun updateBillInfos(billMap: Map<Int, String>) {
+        val current = _currentBundle.value ?: return
+        val newRows = current.rows.map { row ->
+            val updatedBill = billMap[row.rowIndex]
+            if (updatedBill != null) row.copy(billInfo = updatedBill) else row
+        }
+        persistAndEmit(current.copy(rows = newRows))
+    }
+
     fun updateHeadings(newHeadings: Ga55aHeadings) {
         val current = _currentBundle.value ?: return
         persistAndEmit(current.copy(headings = newHeadings))

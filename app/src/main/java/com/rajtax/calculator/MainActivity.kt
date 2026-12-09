@@ -241,6 +241,7 @@ class MainActivity : ComponentActivity() {
                                     rows = bundle.rows,
                                     headings = bundle.headings,
                                     onUpdateRow = { vm.updateGa55aRow(it) },
+                                    onUpdateBillInfos = { vm.updateBillInfos(it) },
                                     onUpdateHeadings = { vm.updateHeadings(it) }
                                 )
                             } else EmptySelectionPrompt()

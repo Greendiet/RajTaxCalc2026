@@ -16,14 +16,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,12 +50,14 @@ fun Ga55aScreen(
     rows: List<Ga55aRow>,
     headings: Ga55aHeadings,
     onUpdateRow: (Ga55aRow) -> Unit,
+    onUpdateBillInfos: (Map<Int, String>) -> Unit,
     onUpdateHeadings: (Ga55aHeadings) -> Unit
 ) {
     val fmt = IndianFormat::format
     var editingRow by remember { mutableStateOf<Ga55aRow?>(null) }
     var showBulkTdsDialog by remember { mutableStateOf(false) }
     var showBulkGpfDialog by remember { mutableStateOf(false) }
+    var showQuickBillDialog by remember { mutableStateOf(false) }
     var showHeadingsDialog by remember { mutableStateOf(false) }
 
     val horizScroll = rememberScrollState()
@@ -62,15 +70,25 @@ fun Ga55aScreen(
             OutlinedButton(
                 onClick = { showBulkTdsDialog = true },
                 modifier = Modifier.weight(1f)
-            ) { Text("12 माह TDS", fontSize = 11.sp) }
+            ) { Text("12 माह TDS सेट करें", fontSize = 11.5.sp) }
             OutlinedButton(
                 onClick = { showBulkGpfDialog = true },
                 modifier = Modifier.weight(1f)
-            ) { Text("12 माह GPF/2004", fontSize = 11.sp) }
+            ) { Text("12 माह GPF/2004", fontSize = 11.5.sp) }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            OutlinedButton(
+                onClick = { showQuickBillDialog = true },
+                modifier = Modifier.weight(1f)
+            ) { Text("Bill / TV No-Date भरें", fontSize = 11.5.sp) }
             OutlinedButton(
                 onClick = { showHeadingsDialog = true },
                 modifier = Modifier.weight(1f)
-            ) { Text("शीर्षक बदलें", fontSize = 11.sp) }
+            ) { Text("Other शीर्षक बदलें", fontSize = 11.5.sp) }
         }
         Text(
             text = "किसी भी पंक्ति (Row) पर टैप करके डेटा एडिट करें • दाएँ-बाएँ स्क्रॉल करें",
@@ -247,6 +265,18 @@ fun Ga55aScreen(
         )
     }
 
+    if (showQuickBillDialog) {
+        QuickBillTvDialog(
+            rows = rows,
+            headings = headings,
+            onDismiss = { showQuickBillDialog = false },
+            onSaveAll = { updatedMap ->
+                onUpdateBillInfos(updatedMap)
+                showQuickBillDialog = false
+            }
+        )
+    }
+
     if (showHeadingsDialog) {
         var h by remember { mutableStateOf(headings) }
         AlertDialog(
@@ -369,6 +399,117 @@ private fun EditRowDialog(
         },
         confirmButton = {
             Button(onClick = { onSave(draft) }) { Text("Save Row") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun QuickBillTvDialog(
+    rows: List<Ga55aRow>,
+    headings: Ga55aHeadings,
+    onDismiss: () -> Unit,
+    onSaveAll: (Map<Int, String>) -> Unit
+) {
+    val billMap = remember(rows) {
+        mutableStateMapOf<Int, String>().apply {
+            rows.forEach { put(it.rowIndex, it.billInfo) }
+        }
+    }
+    var templateText by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Bill / TV No. & Date (एक साथ भरें)") },
+        text = {
+            Column(modifier = Modifier.height(450.dp).verticalScroll(rememberScrollState())) {
+                Text(
+                    text = "सभी महीनों का विवरण यहीं भरें या ऊपर वाले टेम्पलेट से खाली महीनों में कॉपी करें:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = templateText,
+                    onValueChange = { templateText = it },
+                    label = { Text("कॉमन फॉर्मेट (उदा: Bill 124 Dt 01/04/26 / TV 450)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            if (templateText.isNotBlank()) {
+                                rows.filter { !it.isSpecialRow }.forEach { r ->
+                                    if (billMap[r.rowIndex].isNullOrBlank()) {
+                                        billMap[r.rowIndex] = templateText
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("खाली 12 माह में भरें", fontSize = 11.sp) }
+                    OutlinedButton(
+                        onClick = {
+                            rows.filter { !it.isSpecialRow }.forEach { r ->
+                                billMap[r.rowIndex] = templateText
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("सभी 12 माह में भरें", fontSize = 11.sp) }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                rows.forEachIndexed { idx, r ->
+                    val displayLabel = when (r.rowIndex) {
+                        15 -> headings.bonusTitle
+                        16 -> headings.surrenderArrearTitle
+                        17 -> headings.salaryArrearTitle
+                        18 -> headings.other1Title
+                        19 -> headings.other2Title
+                        else -> r.label
+                    }.replace("\n", " ")
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = billMap[r.rowIndex] ?: "",
+                            onValueChange = { billMap[r.rowIndex] = it },
+                            label = { Text(displayLabel, fontSize = 11.sp) },
+                            placeholder = { Text("Bill No - Dt / TV No - Dt", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (idx > 0) {
+                            IconButton(
+                                onClick = {
+                                    val prevIndex = rows[idx - 1].rowIndex
+                                    billMap[r.rowIndex] = billMap[prevIndex] ?: ""
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Default.ContentCopy,
+                                    contentDescription = "ऊपर जैसा भरें"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSaveAll(billMap.toMap()) }) {
+                Text("Save All")
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
