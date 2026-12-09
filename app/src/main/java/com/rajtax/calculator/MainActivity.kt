@@ -6,14 +6,22 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -21,13 +29,19 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.print.PdfReportGenerator
 import com.rajtax.calculator.print.ReportPrinter
 import com.rajtax.calculator.ui.TaxCalculatorViewModel
@@ -36,19 +50,22 @@ import com.rajtax.calculator.ui.screens.Ga55aScreen
 import com.rajtax.calculator.ui.screens.IncomeDeductionScreen
 import com.rajtax.calculator.ui.screens.MasterDataScreen
 import com.rajtax.calculator.ui.screens.TaxPreviewScreen
+import com.rajtax.calculator.ui.screens.WelcomeCreatorDialog
+import com.rajtax.calculator.ui.theme.RajTaxTheme
 
 class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
+            RajTaxTheme {
                 val vm: TaxCalculatorViewModel = viewModel()
                 val context = LocalContext.current
                 val profiles by vm.profiles.collectAsState()
                 val currentBundle by vm.currentBundle.collectAsState()
                 val taxResult by vm.taxResult.collectAsState()
                 var selectedTab by remember { mutableIntStateOf(0) }
+                var showWelcomeDialog by rememberSaveable { mutableStateOf(true) }
 
                 val exportLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.CreateDocument("application/json")
@@ -106,28 +123,88 @@ class MainActivity : ComponentActivity() {
                         TopAppBar(
                             title = {
                                 Column {
-                                    Text("आयकर गणना प्रपत्र 2026-27", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "आयकर गणना प्रपत्र 2026-27",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                     currentBundle?.let {
                                         Text(
                                             it.master.employeeName.ifBlank { "New Employee" },
-                                            style = MaterialTheme.typography.bodySmall
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.White.copy(alpha = 0.85f)
                                         )
                                     }
                                 }
                             },
+                            actions = {
+                                IconButton(onClick = { showWelcomeDialog = true }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Info,
+                                        contentDescription = "About Creator",
+                                        tint = Color.White
+                                    )
+                                }
+                            },
                             colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                titleContentColor = Color.White
                             )
                         )
+                    },
+                    bottomBar = {
+                        val t = taxResult
+                        if (t != null && selectedTab in 1..3) {
+                            Surface(
+                                shadowElevation = 8.dp,
+                                color = Color.White
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Gross: ₹${IndianFormat.format(t.row2GrossSalary)}",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF0F2D6B)
+                                    )
+                                    Text(
+                                        text = "Tax: ₹${IndianFormat.format(t.row31TotalTaxLiability)}",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF1D4ED8)
+                                    )
+                                    Text(
+                                        text = "Payable: ₹${IndianFormat.format(t.payableOrRefundable)}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFFC00000)
+                                    )
+                                }
+                            }
+                        }
                     }
                 ) { padding ->
                     Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-                        ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 8.dp) {
+                        ScrollableTabRow(
+                            selectedTabIndex = selectedTab,
+                            edgePadding = 8.dp,
+                            containerColor = Color.White
+                        ) {
                             tabs.forEachIndexed { idx, title ->
                                 Tab(
                                     selected = selectedTab == idx,
                                     onClick = { selectedTab = idx },
-                                    text = { Text(title) }
+                                    text = {
+                                        Text(
+                                            title,
+                                            fontWeight = if (selectedTab == idx) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -205,6 +282,10 @@ class MainActivity : ComponentActivity() {
                             } else EmptySelectionPrompt()
                         }
                     }
+                }
+
+                if (showWelcomeDialog) {
+                    WelcomeCreatorDialog(onDismiss = { showWelcomeDialog = false })
                 }
             }
         }
