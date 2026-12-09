@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.rajtax.calculator.print.PdfReportGenerator
 import com.rajtax.calculator.print.ReportPrinter
 import com.rajtax.calculator.ui.TaxCalculatorViewModel
 import com.rajtax.calculator.ui.screens.EmployeeListScreen
@@ -76,6 +77,24 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(context, "Backup restored!", Toast.LENGTH_SHORT).show()
                         }.onFailure { e ->
                             Toast.makeText(context, "Import failed: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+
+                val savePdfLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("application/pdf")
+                ) { uri ->
+                    val b = currentBundle
+                    val t = taxResult
+                    if (uri != null && b != null && t != null) {
+                        runCatching {
+                            context.contentResolver.openOutputStream(uri)?.use { os ->
+                                PdfReportGenerator.writeCombinedPdf(b, t, os)
+                            }
+                        }.onSuccess {
+                            Toast.makeText(context, "PDF saved successfully!", Toast.LENGTH_SHORT).show()
+                        }.onFailure { e ->
+                            Toast.makeText(context, "PDF save failed: ${e.message}", Toast.LENGTH_LONG).show()
                         }
                     }
                 }
@@ -160,14 +179,27 @@ class MainActivity : ComponentActivity() {
                                 TaxPreviewScreen(
                                     bundle = bundle,
                                     tax = taxResult!!,
+                                    onOpenCombinedPdf = {
+                                        ReportPrinter.openOrShareCombinedPdf(
+                                            this@MainActivity, bundle, taxResult!!, share = false
+                                        )
+                                    },
+                                    onSaveCombinedPdf = {
+                                        val safeName = bundle.master.employeeName
+                                            .ifBlank { "Employee" }
+                                            .replace(Regex("[^A-Za-z0-9_]"), "_")
+                                        savePdfLauncher.launch("GA55A_Tax_${safeName}_2026_27.pdf")
+                                    },
+                                    onShareCombinedPdf = {
+                                        ReportPrinter.openOrShareCombinedPdf(
+                                            this@MainActivity, bundle, taxResult!!, share = true
+                                        )
+                                    },
                                     onPrintGa55a = {
                                         ReportPrinter.printGa55a(this@MainActivity, bundle)
                                     },
                                     onPrintTaxSheet = {
                                         ReportPrinter.printTaxNewRegime(this@MainActivity, bundle, taxResult!!)
-                                    },
-                                    onPrintCombined = {
-                                        ReportPrinter.printCombinedReport(this@MainActivity, bundle, taxResult!!)
                                     }
                                 )
                             } else EmptySelectionPrompt()

@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -37,9 +40,11 @@ import com.rajtax.calculator.model.TaxComputationResult
 fun TaxPreviewScreen(
     bundle: EmployeeProfileBundle,
     tax: TaxComputationResult,
+    onOpenCombinedPdf: () -> Unit,
+    onSaveCombinedPdf: () -> Unit,
+    onShareCombinedPdf: () -> Unit,
     onPrintGa55a: () -> Unit,
-    onPrintTaxSheet: () -> Unit,
-    onPrintCombined: () -> Unit
+    onPrintTaxSheet: () -> Unit
 ) {
     val fmt = IndianFormat::format
 
@@ -68,19 +73,32 @@ fun TaxPreviewScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(
-                    onClick = onPrintCombined,
+                    onClick = onOpenCombinedPdf,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.Print, contentDescription = null)
-                    Text(" Print / Save Both Sheets (GA55A + Tax PDF)", modifier = Modifier.padding(start = 6.dp))
+                    Icon(Icons.Default.PictureAsPdf, contentDescription = null)
+                    Text(" Open A4 PDF (GA55A + Tax)", modifier = Modifier.padding(start = 6.dp))
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onSaveCombinedPdf, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.SaveAlt, contentDescription = null)
+                        Text(" Save PDF", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+                    }
+                    OutlinedButton(onClick = onShareCombinedPdf, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Share, contentDescription = null)
+                        Text(" Share PDF", fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+                    }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onPrintGa55a, modifier = Modifier.weight(1f)) {
-                        Text("GA55A PDF", fontSize = 12.sp)
+                        Icon(Icons.Default.Print, contentDescription = null)
+                        Text(" Print GA55A", fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
                     }
                     OutlinedButton(onClick = onPrintTaxSheet, modifier = Modifier.weight(1f)) {
-                        Text("Tax Sheet PDF", fontSize = 12.sp)
+                        Icon(Icons.Default.Print, contentDescription = null)
+                        Text(" Print Tax Sheet", fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
                     }
                 }
             }
