@@ -49,6 +49,7 @@ fun Ga55aScreen(
     val fmt = IndianFormat::format
     var editingRow by remember { mutableStateOf<Ga55aRow?>(null) }
     var showBulkTdsDialog by remember { mutableStateOf(false) }
+    var showBulkGpfDialog by remember { mutableStateOf(false) }
     var showHeadingsDialog by remember { mutableStateOf(false) }
 
     val horizScroll = rememberScrollState()
@@ -56,16 +57,20 @@ fun Ga55aScreen(
     Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             OutlinedButton(
                 onClick = { showBulkTdsDialog = true },
                 modifier = Modifier.weight(1f)
-            ) { Text("12 माह TDS सेट करें", fontSize = 12.sp) }
+            ) { Text("12 माह TDS", fontSize = 11.sp) }
+            OutlinedButton(
+                onClick = { showBulkGpfDialog = true },
+                modifier = Modifier.weight(1f)
+            ) { Text("12 माह GPF/2004", fontSize = 11.sp) }
             OutlinedButton(
                 onClick = { showHeadingsDialog = true },
                 modifier = Modifier.weight(1f)
-            ) { Text("Other शीर्षक बदलें", fontSize = 12.sp) }
+            ) { Text("शीर्षक बदलें", fontSize = 11.sp) }
         }
         Text(
             text = "किसी भी पंक्ति (Row) पर टैप करके डेटा एडिट करें • दाएँ-बाएँ स्क्रॉल करें",
@@ -216,6 +221,28 @@ fun Ga55aScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showBulkTdsDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showBulkGpfDialog) {
+        var gpfValue by remember { mutableStateOf(0L) }
+        AlertDialog(
+            onDismissRequest = { showBulkGpfDialog = false },
+            title = { Text("12 माह (Mar-Feb) में समान GPF/GPF 2004 भरें") },
+            text = {
+                NumberInputField("मासिक GPF / GPF 2004 (₹)", gpfValue, { gpfValue = it })
+            },
+            confirmButton = {
+                Button(onClick = {
+                    rows.filter { !it.isSpecialRow }.forEach {
+                        onUpdateRow(it.copy(gpf = gpfValue))
+                    }
+                    showBulkGpfDialog = false
+                }) { Text("Apply All") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkGpfDialog = false }) { Text("Cancel") }
             }
         )
     }

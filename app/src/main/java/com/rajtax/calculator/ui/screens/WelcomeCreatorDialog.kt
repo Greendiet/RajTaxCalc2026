@@ -179,7 +179,8 @@ fun WelcomeCreatorDialog(onDismiss: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        FeatureLine("100% Offline • कोई इंटरनेट आवश्यक नहीं")
+                        FeatureLine("100% Safe & Secure • आपका डेटा पूरी तरह सुरक्षित है")
+                        FeatureLine("सारी प्रक्रिया ऑफलाइन आपके डिवाइस पर ही होती है")
                         FeatureLine("Exact A4 GA55A & Tax (New Regime) PDF")
                         FeatureLine("Multi-Employee Profile & JSON Backup")
                     }

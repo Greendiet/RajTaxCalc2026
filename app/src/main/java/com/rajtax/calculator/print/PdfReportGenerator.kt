@@ -85,19 +85,19 @@ object PdfReportGenerator {
         val usableW = rightX - leftX // 806 pt
 
         // Title
-        val officePaint = textPaint(13.5f, COLOR_MAROON, bold = true, align = Paint.Align.CENTER)
-        canvas.drawText("Office of the ${m.officeName}", leftX + usableW / 2f, 27f, officePaint)
+        val officePaint = textPaint(13f, COLOR_MAROON, bold = true, align = Paint.Align.CENTER)
+        canvas.drawText("Office of the ${m.officeName}", leftX + usableW / 2f, 22f, officePaint)
 
-        val subPaint = textPaint(10.5f, COLOR_NAVY, bold = true, align = Paint.Align.CENTER)
-        canvas.drawText("Salary and Deduction Detail for FY : 2026-27", leftX + usableW / 2f, 41f, subPaint)
+        val subPaint = textPaint(10f, COLOR_NAVY, bold = true, align = Paint.Align.CENTER)
+        canvas.drawText("Salary and Deduction Detail for FY : 2026-27", leftX + usableW / 2f, 35f, subPaint)
 
         // Employee Info Header (Rows 5 & 6)
         val lblP = textPaint(8.5f, COLOR_NAVY, bold = true, align = Paint.Align.RIGHT)
         val valP = textPaint(8.5f, COLOR_BLUE, bold = true, align = Paint.Align.LEFT)
         val postFull = if (m.payLevel.isNotBlank()) "${m.employeePost} (${m.payLevel})" else m.employeePost
 
-        val yRow1 = 55f
-        val yRow2 = 67f
+        val yRow1 = 47f
+        val yRow2 = 58f
         canvas.drawText("Name :", leftX + 44f, yRow1, lblP)
         drawClippedLeft(canvas, m.employeeName, leftX + 48f, yRow1, 200f, valP)
         canvas.drawText("PAN :", leftX + 292f, yRow1, lblP)
@@ -175,11 +175,11 @@ object PdfReportGenerator {
             "Bill No. - Date\n/\nTV No. - Date"
         )
 
-        val tableTop = 73f
-        val hdrH = 92f
-        val monthlyRowH = 16f
-        val specialRowH = 19f
-        val totalRowH = 52f
+        val tableTop = 63f
+        val hdrH = 84f
+        val monthlyRowH = 14.5f
+        val specialRowH = 17.5f
+        val totalRowH = 48f
 
         val thinBorder = Paint().apply {
             color = 0xFF333333.toInt()
@@ -328,10 +328,10 @@ object PdfReportGenerator {
         canvas.drawLine(leftX, tableTop + hdrH, tableRight, tableTop + hdrH, thickBorder)
         canvas.drawLine(leftX, curY, tableRight, curY, thickBorder)
 
-        // Footer Signatures
+        // Footer Signatures (extra space above for pen signature / DDO stamp)
         val sigTitleP = textPaint(9.5f, COLOR_LINK_BLUE, bold = true, align = Paint.Align.CENTER)
         val sigNameP = textPaint(8.5f, COLOR_NAVY, bold = true, align = Paint.Align.CENTER)
-        val sigY = tableBottom + 14f
+        val sigY = tableBottom + 42f
         canvas.drawText("Signature of Employee", leftX + 135f, sigY, sigTitleP)
         canvas.drawText("(${m.employeeName})", leftX + 135f, sigY + 11f, sigNameP)
 
@@ -356,9 +356,9 @@ object PdfReportGenerator {
         val titleP = textPaint(14f, COLOR_PURPLE, bold = true, align = Paint.Align.CENTER)
         val subP = textPaint(11f, COLOR_GREEN, bold = true, align = Paint.Align.CENTER)
 
-        canvas.drawText("Office of the ${m.officeName}", centerX, 27f, officeP)
-        canvas.drawText("आयकर गणना प्रपत्र वित्तीय वर्ष : 2026-27", centerX, 46f, titleP)
-        canvas.drawText("New Tax Regime", centerX, 60f, subP)
+        canvas.drawText("Office of the ${m.officeName}", centerX, 24f, officeP)
+        canvas.drawText("आयकर गणना प्रपत्र वित्तीय वर्ष : 2026-27", centerX, 42f, titleP)
+        canvas.drawText("New Tax Regime", centerX, 55f, subP)
 
         val colSnW = 26f
         val colDescW = 375f
@@ -375,9 +375,9 @@ object PdfReportGenerator {
             style = Paint.Style.FILL
         }
 
-        var y = 66f
+        var y = 61f
         // Row 1: Employee Header (SN + 6 fields across 529 pt)
-        val r1H = 20f
+        val r1H = 19f
         val postFull = if (m.payLevel.isNotBlank()) "${m.employeePost} (${m.payLevel})" else m.employeePost
         val r1Widths = floatArrayOf(colSnW, 74f, 152f, 30f, 134f, 35f, 104f) // sum = 555f
         val r1Texts = listOf("1", "नाम कर्मचारी :", m.employeeName, "पद :", postFull, "PAN :", m.pan)
@@ -454,7 +454,7 @@ object PdfReportGenerator {
             TaxPdfRow("39", "कुल आयकर जमा (Total of 33 to 38)", amtText = fmt(t.row39TotalTaxDeposited), descColor = COLOR_MAROON, descBold = true, amtColor = COLOR_TAX_BLUE)
         )
 
-        val rowH = 16.5f
+        val rowH = 15.8f
         val xDesc = leftX + colSnW
         val xMid = xDesc + colDescW
         val xAmt = xMid + colMidW
@@ -504,17 +504,17 @@ object PdfReportGenerator {
         }
 
         // Final Payable Row (Red Color!)
-        val payH = 20f
+        val payH = 19f
         canvas.drawRect(leftX, y, xAmt, y + payH, thinBorder)
         drawSingleLineFitRight(canvas, t.payableLabel, leftX + 4f, y, (xAmt - leftX) - 8f, payH, 9.5f, COLOR_MAROON, bold = true)
         canvas.drawRect(xAmt, y, leftX + totalW, y + payH, thinBorder)
         drawSingleLineFitCenter(canvas, fmt(t.payableOrRefundable), xAmt, y, colAmtW, payH, 9.8f, COLOR_MAROON, bold = true)
         y += payH
 
-        // Signatures
+        // Signatures (extra 42pt space above for pen signature / DDO stamp)
         val sigTitleP = textPaint(9.5f, COLOR_LINK_BLUE, bold = true, align = Paint.Align.CENTER)
         val sigNameP = textPaint(8.5f, COLOR_NAVY, bold = true, align = Paint.Align.CENTER)
-        val sigY = y + 18f
+        val sigY = y + 42f
         canvas.drawText("Signature of Employee", leftX + totalW * 0.25f, sigY, sigTitleP)
         canvas.drawText("(${m.employeeName})", leftX + totalW * 0.25f, sigY + 12f, sigNameP)
 
@@ -523,7 +523,7 @@ object PdfReportGenerator {
 
         // Disclaimer box
         val discTop = sigY + 22f
-        val discH = 34f
+        val discH = 32f
         canvas.drawRect(leftX, discTop, leftX + totalW, discTop + discH, bgPaint)
         canvas.drawRect(leftX, discTop, leftX + totalW, discTop + discH, thinBorder)
         drawMultilineCenter(
