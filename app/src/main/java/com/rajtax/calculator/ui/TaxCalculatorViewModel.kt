@@ -1,0 +1,226 @@
+package com.rajtax.calculator.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.rajtax.calculator.data.AppDatabase
+import com.rajtax.calculator.data.EmployeeProfileBundle
+import com.rajtax.calculator.data.EmployeeProfileEntity
+import com.rajtax.calculator.data.ProfileJsonSerializer
+import com.rajtax.calculator.engine.TaxCalculationEngine
+import com.rajtax.calculator.model.Ga55aHeadings
+import com.rajtax.calculator.model.Ga55aRow
+import com.rajtax.calculator.model.IncomeDeductionInputs
+import com.rajtax.calculator.model.MasterData
+import com.rajtax.calculator.model.TaxComputationResult
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+
+class TaxCalculatorViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val dao = AppDatabase.getInstance(application).profileDao()
+
+    val profiles: StateFlow<List<EmployeeProfileBundle>> = dao.observeAll()
+        .map { list ->
+            list.mapNotNull { entity ->
+                runCatching {
+                    ProfileJsonSerializer.fromJson(entity.payloadJson, entity.id, entity.updatedAt)
+                }.getOrNull()
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _currentBundle = MutableStateFlow<EmployeeProfileBundle?>(null)
+    val currentBundle: StateFlow<EmployeeProfileBundle?> = _currentBundle.asStateFlow()
+
+    private val _taxResult = MutableStateFlow<TaxComputationResult?>(null)
+    val taxResult: StateFlow<TaxComputationResult?> = _taxResult.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            if (dao.count() == 0) {
+                val sample = createSampleBundle()
+                val newId = saveBundleToDb(sample)
+                selectBundle(sample.copy(id = newId))
+            }
+        }
+    }
+
+    fun selectBundle(bundle: EmployeeProfileBundle) {
+        val rows = bundle.rows.ifEmpty {
+            TaxCalculationEngine.generateGa55aRows(bundle.master)
+        }
+        val normalized = bundle.copy(rows = rows)
+        _currentBundle.value = normalized
+        _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(rows, normalized.deductions)
+    }
+
+    fun createNewEmployee() {
+        val freshMaster = MasterData(
+            officeName = _currentBundle.value?.master?.officeName ?: "",
+            officeTan = _currentBundle.value?.master?.officeTan ?: "",
+            ddoName = _currentBundle.value?.master?.ddoName ?: ""
+        )
+        val rows = TaxCalculationEngine.generateGa55aRows(freshMaster)
+        val fresh = EmployeeProfileBundle(master = freshMaster, rows = rows)
+        viewModelScope.launch {
+            val id = saveBundleToDb(fresh)
+            selectBundle(fresh.copy(id = id))
+        }
+    }
+
+    fun duplicateEmployee(bundle: EmployeeProfileBundle) {
+        val copy = bundle.copy(
+            id = 0L,
+            master = bundle.master.copy(employeeName = "${bundle.master.employeeName} (Copy)"),
+            updatedAt = System.currentTimeMillis()
+        )
+        viewModelScope.launch {
+            val id = saveBundleToDb(copy)
+            selectBundle(copy.copy(id = id))
+        }
+    }
+
+    fun deleteEmployee(bundle: EmployeeProfileBundle) {
+        viewModelScope.launch {
+            dao.delete(
+                EmployeeProfileEntity(
+                    id = bundle.id,
+                    employeeName = bundle.master.employeeName,
+                    employeePost = bundle.master.employeePost,
+                    pan = bundle.master.pan,
+                    payloadJson = ProfileJsonSerializer.toJson(bundle),
+                    updatedAt = bundle.updatedAt
+                )
+            )
+            if (_currentBundle.value?.id == bundle.id) {
+                _currentBundle.value = null
+                _taxResult.value = null
+            }
+        }
+    }
+
+    fun updateMaster(newMaster: MasterData, regenerateGa55a: Boolean = false) {
+        val current = _currentBundle.value ?: return
+        val updatedRows = if (regenerateGa55a) {
+            TaxCalculationEngine.generateGa55aRows(newMaster, current.rows)
+        } else {
+            current.rows
+        }
+        persistAndEmit(current.copy(master = newMaster, rows = updatedRows))
+    }
+
+    fun updateGa55aRow(updatedRow: Ga55aRow) {
+        val current = _currentBundle.value ?: return
+        val newRows = current.rows.map {
+            if (it.rowIndex == updatedRow.rowIndex) updatedRow else it
+        }
+        persistAndEmit(current.copy(rows = newRows))
+    }
+
+    fun updateHeadings(newHeadings: Ga55aHeadings) {
+        val current = _currentBundle.value ?: return
+        persistAndEmit(current.copy(headings = newHeadings))
+    }
+
+    fun updateDeductions(newDeductions: IncomeDeductionInputs) {
+        val current = _currentBundle.value ?: return
+        persistAndEmit(current.copy(deductions = newDeductions))
+    }
+
+    fun exportAllBackupJson(): String {
+        val arr = JSONArray()
+        profiles.value.forEach { bundle ->
+            arr.put(org.json.JSONObject(ProfileJsonSerializer.toJson(bundle)))
+        }
+        return arr.toString(2)
+    }
+
+    fun importBackupJson(jsonText: String): Int {
+        var importedCount = 0
+        viewModelScope.launch {
+            val trimmed = jsonText.trim()
+            if (trimmed.startsWith("[")) {
+                val arr = JSONArray(trimmed)
+                for (i in 0 until arr.length()) {
+                    val bundle = ProfileJsonSerializer.fromJson(arr.getJSONObject(i).toString(), id = 0L)
+                    saveBundleToDb(bundle)
+                    importedCount++
+                }
+            } else {
+                val bundle = ProfileJsonSerializer.fromJson(trimmed, id = 0L)
+                saveBundleToDb(bundle)
+                importedCount++
+            }
+        }
+        return importedCount
+    }
+
+    private fun persistAndEmit(updated: EmployeeProfileBundle) {
+        val stamped = updated.copy(updatedAt = System.currentTimeMillis())
+        _currentBundle.value = stamped
+        _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(stamped.rows, stamped.deductions)
+        viewModelScope.launch {
+            val id = saveBundleToDb(stamped)
+            if (stamped.id == 0L) {
+                _currentBundle.value = stamped.copy(id = id)
+            }
+        }
+    }
+
+    private suspend fun saveBundleToDb(bundle: EmployeeProfileBundle): Long {
+        val json = ProfileJsonSerializer.toJson(bundle)
+        return dao.upsert(
+            EmployeeProfileEntity(
+                id = bundle.id,
+                employeeName = bundle.master.employeeName.ifBlank { "Unnamed Employee" },
+                employeePost = bundle.master.employeePost,
+                pan = bundle.master.pan,
+                payloadJson = json,
+                updatedAt = bundle.updatedAt
+            )
+        )
+    }
+
+    private fun createSampleBundle(): EmployeeProfileBundle {
+        val master = MasterData(
+            officeName = "Principal, Govt. Sr. Secondary School Todaraisingh (Tonk)",
+            officeTan = "AAAAXXXXXA",
+            ddoName = ":------------------",
+            employeeName = "Chandra Prakash Kurmi (Sample)",
+            employeePost = "Vice Principal",
+            payLevel = "L-14",
+            serviceCadre = "State Service",
+            pan = "AAAAAXXXXA",
+            bankAccount = "9XXXXXXXXXXXXX9",
+            siNumber = "74XXX7",
+            gpfNumber = "8XXXXX8",
+            siMonthlyDeduction = 7000L,
+            mobileNo = "9XXXXXXXX1",
+            marchBasicPay = 92700L,
+            hraRate = "10%",
+            surrenderTaken = true,
+            surrenderBillMonth = 10,
+            licMonthly = 3804L,
+            groupInsuranceAccidental = 1400L,
+            bonusReceived = false,
+            hitkariNidhi = true,
+            incrementMonth = "July",
+            ccaAmount = "NA"
+        )
+        val rows = TaxCalculationEngine.generateGa55aRows(master).map { row ->
+            if (!row.isSpecialRow) row.copy(incomeTaxTds = 15000L) else row
+        }
+        return EmployeeProfileBundle(
+            master = master,
+            rows = rows,
+            deductions = IncomeDeductionInputs(standardDeduction = 75000L)
+        )
+    }
+}

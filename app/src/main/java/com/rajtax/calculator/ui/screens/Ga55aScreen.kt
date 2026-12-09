@@ -1,0 +1,334 @@
+package com.rajtax.calculator.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.rajtax.calculator.model.Ga55aHeadings
+import com.rajtax.calculator.model.Ga55aRow
+
+@Composable
+fun Ga55aScreen(
+    rows: List<Ga55aRow>,
+    headings: Ga55aHeadings,
+    onUpdateRow: (Ga55aRow) -> Unit,
+    onUpdateHeadings: (Ga55aHeadings) -> Unit
+) {
+    var editingRow by remember { mutableStateOf<Ga55aRow?>(null) }
+    var showBulkTdsDialog by remember { mutableStateOf(false) }
+    var showHeadingsDialog by remember { mutableStateOf(false) }
+
+    val horizScroll = rememberScrollState()
+
+    Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = { showBulkTdsDialog = true },
+                modifier = Modifier.weight(1f)
+            ) { Text("12 माह TDS सेट करें", fontSize = 12.sp) }
+            OutlinedButton(
+                onClick = { showHeadingsDialog = true },
+                modifier = Modifier.weight(1f)
+            ) { Text("Other शीर्षक बदलें", fontSize = 12.sp) }
+        }
+        Text(
+            text = "किसी भी पंक्ति (Row) पर टैप करके डेटा एडिट करें • दाएँ-बाएँ स्क्रॉल करें",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.padding(vertical = 4.dp)
+        )
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(horizScroll)
+                .verticalScroll(rememberScrollState())
+        ) {
+            // Table Header
+            Row(modifier = Modifier.background(Color(0xFFE3ECFA))) {
+                HeaderCell("Month", 96.dp)
+                HeaderCell("Basic Pay", 80.dp)
+                HeaderCell("D.A.", 76.dp)
+                HeaderCell("H.R.A.", 70.dp)
+                HeaderCell("Spl.Pay", 66.dp)
+                HeaderCell("CCA", 60.dp)
+                HeaderCell("Wash", 60.dp)
+                HeaderCell("ROP", 60.dp)
+                HeaderCell("BONUS", 66.dp)
+                HeaderCell(headings.otherAllowanceTitle, 80.dp, Color(0xFF0066CC))
+                HeaderCell("Gross Salary", 88.dp, Color(0xFFC00000))
+                HeaderCell("GPF/2004", 76.dp)
+                HeaderCell("GPF Loan", 72.dp)
+                HeaderCell("SI", 68.dp)
+                HeaderCell("SI Loan", 68.dp)
+                HeaderCell("RGHS", 62.dp)
+                HeaderCell("LIC", 66.dp)
+                HeaderCell("GIS", 60.dp)
+                HeaderCell("TDS / Tax", 78.dp)
+                HeaderCell("Hitkari", 64.dp)
+                HeaderCell("CM Relief", 70.dp)
+                HeaderCell("Coop", 64.dp)
+                HeaderCell(headings.otherDeductionTitle, 80.dp, Color(0xFF0066CC))
+                HeaderCell("Total Ded.", 84.dp)
+                HeaderCell("Net Pay", 88.dp, Color(0xFFC00000))
+                HeaderCell("Bill/TV No-Date", 120.dp)
+            }
+
+            rows.forEach { row ->
+                val displayLabel = when (row.rowIndex) {
+                    15 -> headings.bonusTitle
+                    16 -> headings.surrenderArrearTitle
+                    17 -> headings.salaryArrearTitle
+                    18 -> headings.other1Title
+                    19 -> headings.other2Title
+                    else -> row.label
+                }.replace("\n", " ")
+
+                Row(
+                    modifier = Modifier
+                        .background(if (row.isSpecialRow) Color(0xFFFFFBF0) else Color.White)
+                        .clickable { editingRow = row }
+                ) {
+                    DataCell(displayLabel, 96.dp, bold = true)
+                    DataCell(row.basicPay.toString(), 80.dp)
+                    DataCell(row.da.toString(), 76.dp)
+                    DataCell(row.hra.toString(), 70.dp)
+                    DataCell(row.splPay.toString(), 66.dp)
+                    DataCell(row.cca.toString(), 60.dp)
+                    DataCell(row.washingAllow.toString(), 60.dp)
+                    DataCell(row.rop.toString(), 60.dp)
+                    DataCell(row.bonus.toString(), 66.dp)
+                    DataCell(row.otherAllowance.toString(), 80.dp)
+                    DataCell(row.grossSalary.toString(), 88.dp, bold = true, color = Color(0xFFC00000))
+                    DataCell(row.gpf.toString(), 76.dp)
+                    DataCell(row.gpfLoan.toString(), 72.dp)
+                    DataCell(row.si.toString(), 68.dp)
+                    DataCell(row.siLoanInt.toString(), 68.dp)
+                    DataCell(row.rghs.toString(), 62.dp)
+                    DataCell(row.lic.toString(), 66.dp)
+                    DataCell(row.groupInsurance.toString(), 60.dp)
+                    DataCell(row.incomeTaxTds.toString(), 78.dp, bold = true)
+                    DataCell(row.hitkariNidhi.toString(), 64.dp)
+                    DataCell(row.cmCoronaRelief.toString(), 70.dp)
+                    DataCell(row.cooperative.toString(), 64.dp)
+                    DataCell(row.otherDeduction.toString(), 80.dp)
+                    DataCell(row.totalDeduction.toString(), 84.dp, bold = true)
+                    DataCell(row.netPayment.toString(), 88.dp, bold = true, color = Color(0xFFC00000))
+                    DataCell(row.billInfo, 120.dp)
+                }
+            }
+
+            // Total Row
+            Row(modifier = Modifier.background(Color(0xFFF3F6FA))) {
+                DataCell("TOTAL", 96.dp, bold = true, color = Color(0xFFC00000))
+                DataCell(rows.sumOf { it.basicPay }.toString(), 80.dp, bold = true)
+                DataCell(rows.sumOf { it.da }.toString(), 76.dp, bold = true)
+                DataCell(rows.sumOf { it.hra }.toString(), 70.dp, bold = true)
+                DataCell(rows.sumOf { it.splPay }.toString(), 66.dp, bold = true)
+                DataCell(rows.sumOf { it.cca }.toString(), 60.dp, bold = true)
+                DataCell(rows.sumOf { it.washingAllow }.toString(), 60.dp, bold = true)
+                DataCell(rows.sumOf { it.rop }.toString(), 60.dp, bold = true)
+                DataCell(rows.sumOf { it.bonus }.toString(), 66.dp, bold = true)
+                DataCell(rows.sumOf { it.otherAllowance }.toString(), 80.dp, bold = true)
+                DataCell(rows.sumOf { it.grossSalary }.toString(), 88.dp, bold = true, color = Color(0xFFC00000))
+                DataCell(rows.sumOf { it.gpf }.toString(), 76.dp, bold = true)
+                DataCell(rows.sumOf { it.gpfLoan }.toString(), 72.dp, bold = true)
+                DataCell(rows.sumOf { it.si }.toString(), 68.dp, bold = true)
+                DataCell(rows.sumOf { it.siLoanInt }.toString(), 68.dp, bold = true)
+                DataCell(rows.sumOf { it.rghs }.toString(), 62.dp, bold = true)
+                DataCell(rows.sumOf { it.lic }.toString(), 66.dp, bold = true)
+                DataCell(rows.sumOf { it.groupInsurance }.toString(), 60.dp, bold = true)
+                DataCell(rows.sumOf { it.incomeTaxTds }.toString(), 78.dp, bold = true)
+                DataCell(rows.sumOf { it.hitkariNidhi }.toString(), 64.dp, bold = true)
+                DataCell(rows.sumOf { it.cmCoronaRelief }.toString(), 70.dp, bold = true)
+                DataCell(rows.sumOf { it.cooperative }.toString(), 64.dp, bold = true)
+                DataCell(rows.sumOf { it.otherDeduction }.toString(), 80.dp, bold = true)
+                DataCell(rows.sumOf { it.totalDeduction }.toString(), 84.dp, bold = true)
+                DataCell(rows.sumOf { it.netPayment }.toString(), 88.dp, bold = true, color = Color(0xFFC00000))
+                DataCell("", 120.dp)
+            }
+        }
+    }
+
+    editingRow?.let { row ->
+        EditRowDialog(
+            row = row,
+            headings = headings,
+            onDismiss = { editingRow = null },
+            onSave = {
+                onUpdateRow(it)
+                editingRow = null
+            }
+        )
+    }
+
+    if (showBulkTdsDialog) {
+        var tdsValue by remember { mutableStateOf(0L) }
+        AlertDialog(
+            onDismissRequest = { showBulkTdsDialog = false },
+            title = { Text("12 माह (Mar-Feb) में समान TDS भरें") },
+            text = {
+                NumberInputField("मासिक Income Tax / TDS (₹)", tdsValue, { tdsValue = it })
+            },
+            confirmButton = {
+                Button(onClick = {
+                    rows.filter { !it.isSpecialRow }.forEach {
+                        onUpdateRow(it.copy(incomeTaxTds = tdsValue))
+                    }
+                    showBulkTdsDialog = false
+                }) { Text("Apply All") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkTdsDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showHeadingsDialog) {
+        var h by remember { mutableStateOf(headings) }
+        AlertDialog(
+            onDismissRequest = { showHeadingsDialog = false },
+            title = { Text("Unlocked शीर्षक बदलें") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    TextInputField("Other Allowance Heading", h.otherAllowanceTitle, { h = h.copy(otherAllowanceTitle = it) })
+                    TextInputField("Other Deduction Heading", h.otherDeductionTitle, { h = h.copy(otherDeductionTitle = it) })
+                    TextInputField("Bonus Row Heading", h.bonusTitle, { h = h.copy(bonusTitle = it) })
+                    TextInputField("Surrender Arrear Heading", h.surrenderArrearTitle, { h = h.copy(surrenderArrearTitle = it) })
+                    TextInputField("Salary Arrear Heading", h.salaryArrearTitle, { h = h.copy(salaryArrearTitle = it) })
+                    TextInputField("Other 1 Row Heading", h.other1Title, { h = h.copy(other1Title = it) })
+                    TextInputField("Other 2 Row Heading", h.other2Title, { h = h.copy(other2Title = it) })
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onUpdateHeadings(h)
+                    showHeadingsDialog = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showHeadingsDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun HeaderCell(text: String, width: Dp, color: Color = Color(0xFF002060)) {
+    Text(
+        text = text,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        color = color,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .width(width)
+            .border(0.5.dp, Color.Gray)
+            .padding(4.dp)
+    )
+}
+
+@Composable
+private fun DataCell(
+    text: String,
+    width: Dp,
+    bold: Boolean = false,
+    color: Color = Color(0xFF002060)
+) {
+    Text(
+        text = text,
+        fontSize = 11.sp,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        color = color,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .width(width)
+            .border(0.5.dp, Color.LightGray)
+            .padding(vertical = 6.dp, horizontal = 3.dp)
+    )
+}
+
+@Composable
+private fun EditRowDialog(
+    row: Ga55aRow,
+    headings: Ga55aHeadings,
+    onDismiss: () -> Unit,
+    onSave: (Ga55aRow) -> Unit
+) {
+    var draft by remember(row) { mutableStateOf(row) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit: ${row.label.replace("\n", " ")}") },
+        text = {
+            Column(modifier = Modifier.height(420.dp).verticalScroll(rememberScrollState())) {
+                Text(
+                    "Gross: ₹${draft.grossSalary} | Ded: ₹${draft.totalDeduction} | Net: ₹${draft.netPayment}",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                NumberInputField("Basic Pay", draft.basicPay, { draft = draft.copy(basicPay = it) })
+                NumberInputField("D.A.", draft.da, { draft = draft.copy(da = it) })
+                NumberInputField("H.R.A.", draft.hra, { draft = draft.copy(hra = it) })
+                NumberInputField("Spl. Pay", draft.splPay, { draft = draft.copy(splPay = it) })
+                NumberInputField("CCA", draft.cca, { draft = draft.copy(cca = it) })
+                NumberInputField("Washing Allow.", draft.washingAllow, { draft = draft.copy(washingAllow = it) })
+                NumberInputField("ROP (-ve allowed)", draft.rop, { draft = draft.copy(rop = it) }, allowNegative = true)
+                NumberInputField("BONUS", draft.bonus, { draft = draft.copy(bonus = it) })
+                NumberInputField(headings.otherAllowanceTitle, draft.otherAllowance, { draft = draft.copy(otherAllowance = it) })
+
+                NumberInputField("GPF / GPF 2004", draft.gpf, { draft = draft.copy(gpf = it) })
+                NumberInputField("GPF LOAN", draft.gpfLoan, { draft = draft.copy(gpfLoan = it) })
+                NumberInputField("SI", draft.si, { draft = draft.copy(si = it) })
+                NumberInputField("SI LOAN + INT", draft.siLoanInt, { draft = draft.copy(siLoanInt = it) })
+                NumberInputField("RGHS", draft.rghs, { draft = draft.copy(rghs = it) })
+                NumberInputField("LIC", draft.lic, { draft = draft.copy(lic = it) })
+                NumberInputField("Group Insurance Accidental", draft.groupInsurance, { draft = draft.copy(groupInsurance = it) })
+                NumberInputField("Income Tax / TDS", draft.incomeTaxTds, { draft = draft.copy(incomeTaxTds = it) })
+                NumberInputField("Hitkari Nidhi", draft.hitkariNidhi, { draft = draft.copy(hitkariNidhi = it) })
+                NumberInputField("CM Corona Relief", draft.cmCoronaRelief, { draft = draft.copy(cmCoronaRelief = it) })
+                NumberInputField("Cooperative", draft.cooperative, { draft = draft.copy(cooperative = it) })
+                NumberInputField(headings.otherDeductionTitle, draft.otherDeduction, { draft = draft.copy(otherDeduction = it) })
+                TextInputField("Bill No. - Date / TV No. - Date", draft.billInfo, { draft = draft.copy(billInfo = it) })
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(draft) }) { Text("Save Row") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
