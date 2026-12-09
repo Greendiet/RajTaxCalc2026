@@ -1,5 +1,6 @@
 package com.rajtax.calculator
 
+import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.engine.TaxCalculationEngine
 import com.rajtax.calculator.model.IncomeDeductionInputs
 import com.rajtax.calculator.model.MasterData
@@ -108,5 +109,16 @@ class TaxEngineTest {
         assertEquals(20_000L, tax12_2L.row27BalanceTax)
         assertEquals(800L, tax12_2L.row28Cess4Percent)
         assertEquals(20_800L, tax12_2L.row31TotalTaxLiability)
+    }
+
+    @Test
+    fun indianFormat_formatsNumbersInIndianStyle() {
+        assertEquals("0", IndianFormat.format(0L))
+        assertEquals("500", IndianFormat.format(500L))
+        assertEquals("1,400", IndianFormat.format(1400L))
+        assertEquals("19,393", IndianFormat.format(19393L))
+        assertEquals("1,90,000", IndianFormat.format(190000L))
+        assertEquals("20,33,621", IndianFormat.format(2033621L))
+        assertEquals("-1,90,000", IndianFormat.format(-190000L))
     }
 }

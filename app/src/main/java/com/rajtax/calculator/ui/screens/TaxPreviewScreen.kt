@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rajtax.calculator.data.EmployeeProfileBundle
+import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.model.TaxComputationResult
 
 @Composable
@@ -40,6 +41,8 @@ fun TaxPreviewScreen(
     onPrintTaxSheet: () -> Unit,
     onPrintCombined: () -> Unit
 ) {
+    val fmt = IndianFormat::format
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -54,11 +57,11 @@ fun TaxPreviewScreen(
                 Text(
                     text = tax.payableLabel,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF008040),
+                    color = Color(0xFFC00000),
                     style = MaterialTheme.typography.titleSmall
                 )
                 Text(
-                    text = "₹ ${tax.payableOrRefundable}",
+                    text = "₹ ${fmt(tax.payableOrRefundable)}",
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFFC00000),
                     fontSize = 24.sp
@@ -102,44 +105,44 @@ fun TaxPreviewScreen(
         Spacer(modifier = Modifier.height(6.dp))
 
         TaxRow("1", "नाम कर्मचारी : ${bundle.master.employeeName} | पद : ${bundle.master.employeePost} (${bundle.master.payLevel})", "PAN: ${bundle.master.pan}")
-        TaxRow("2", "आय : वित्तीय वर्ष 2026-27 में प्राप्त कुल वेतन", tax.row2GrossSalary.toString())
-        TaxRow("3", "घटायें- धारा 10(14) कर मुक्त भत्ते", tax.row3ExemptSec10_14.toString())
-        TaxRow("4", "शेष (2-3)", tax.row4Balance.toString(), bold = true)
-        TaxRow("5", "स्टैण्डर्ड डिडक्शन 75,000 (अधिकतम) धारा 16(ia)", tax.row5StdDeduction.toString())
-        TaxRow("6", "एनपीएस में नियोक्ता अंशदान धारा 80CCD(2) upto 14%", tax.row6NpsEmployer.toString())
-        TaxRow("7", "पारिवारिक पेंशन मानक कटौती धारा 57 (अधिकतम 25,000)", tax.row7FamilyPensionDed.toString())
-        TaxRow("8", "नई कर व्यवस्था के तहत कोई अन्य कटौती", tax.row8OtherDeduction.toString())
-        TaxRow("9", "कुल कटौती (5 + 6 + 7 + 8)", tax.row9TotalDeduction.toString(), bold = true)
-        TaxRow("10", "शेष (4-9)", tax.row10Balance.toString(), bold = true)
-        TaxRow("11", "गृह सम्पति से आय", tax.row11HousePropertyIncome.toString())
-        TaxRow("12", "अन्य आय (बचत ब्याज/FD/RD/MIS/अन्य)", tax.row12OtherIncome.toString())
-        TaxRow("13", "योग (11+12)", tax.row13TotalOtherIncome.toString(), bold = true)
-        TaxRow("14", "कर योग्य आय (10 + 13)", tax.row14TaxableIncome.toString(), bold = true, color = Color(0xFFC00000))
-        TaxRow("15", "कुल आय को सम्पूर्ण करना (10 के गुणक में) धारा 288A", tax.row15RoundedIncome288A.toString(), bold = true, color = Color(0xFFC00000))
+        TaxRow("2", "आय : वित्तीय वर्ष 2026-27 में प्राप्त कुल वेतन", fmt(tax.row2GrossSalary))
+        TaxRow("3", "घटायें- धारा 10(14) कर मुक्त भत्ते", fmt(tax.row3ExemptSec10_14))
+        TaxRow("4", "शेष (2-3)", fmt(tax.row4Balance), bold = true)
+        TaxRow("5", "स्टैण्डर्ड डिडक्शन 75,000 (अधिकतम) धारा 16(ia)", fmt(tax.row5StdDeduction))
+        TaxRow("6", "एनपीएस में नियोक्ता अंशदान धारा 80CCD(2) upto 14%", fmt(tax.row6NpsEmployer))
+        TaxRow("7", "पारिवारिक पेंशन मानक कटौती धारा 57 (अधिकतम 25,000)", fmt(tax.row7FamilyPensionDed))
+        TaxRow("8", "नई कर व्यवस्था के तहत कोई अन्य कटौती", fmt(tax.row8OtherDeduction))
+        TaxRow("9", "कुल कटौती (5 + 6 + 7 + 8)", fmt(tax.row9TotalDeduction), bold = true)
+        TaxRow("10", "शेष (4-9)", fmt(tax.row10Balance), bold = true)
+        TaxRow("11", "गृह सम्पति से आय", fmt(tax.row11HousePropertyIncome))
+        TaxRow("12", "अन्य आय (बचत ब्याज/FD/RD/MIS/अन्य)", fmt(tax.row12OtherIncome))
+        TaxRow("13", "योग (11+12)", fmt(tax.row13TotalOtherIncome), bold = true)
+        TaxRow("14", "कर योग्य आय (10 + 13)", fmt(tax.row14TaxableIncome), bold = true, color = Color(0xFFC00000))
+        TaxRow("15", "कुल आय को सम्पूर्ण करना (10 के गुणक में) धारा 288A", fmt(tax.row15RoundedIncome288A), bold = true, color = Color(0xFFC00000))
         TaxRow("16-17", "नई कर व्यवस्था की स्लैब (For Individuals & HUFs)", "दर / राशि", bold = true)
-        TaxRow("18", "रूपये 4,00,000 तक (Nil)", tax.slab0To4L.toString())
-        TaxRow("19", "रूपये 4,00,001 से 8,00,000 तक (5%)", tax.slab4LTo8L.toString())
-        TaxRow("20", "रूपये 8,00,001 से 12,00,000 तक (10%)", tax.slab8LTo12L.toString())
-        TaxRow("21", "रूपये 12,00,001 से 16,00,000 तक (15%)", tax.slab12LTo16L.toString())
-        TaxRow("22", "रूपये 16,00,001 से 20,00,000 तक (20%)", tax.slab16LTo20L.toString())
-        TaxRow("23", "रूपये 20,00,001 से 24,00,000 तक (25%)", tax.slab20LTo24L.toString())
-        TaxRow("24", "रूपये 24,00,001 से अधिक (30%)", tax.slabAbove24L.toString())
-        TaxRow("25", "योग आयकर", tax.row25TotalIncomeTax.toString(), bold = true, color = Color(0xFFC00000))
-        TaxRow("26", "छूट धारा 87(A) / Marginal Relief U/S 115BAC(1A)", tax.row26Rebate87AOrMarginalRelief.toString())
-        TaxRow("27", "शेष आयकर (25-26)", tax.row27BalanceTax.toString(), bold = true, color = Color(0xFFC00000))
-        TaxRow("28", "आयकर पर उपकर (शिक्षा उपकर 2% + उच्च शिक्षा 2%) कुल 4%", tax.row28Cess4Percent.toString())
-        TaxRow("29", "कुल आयकर (27 + 28)", tax.row29TotalTaxWithCess.toString(), bold = true, color = Color(0xFFC00000))
-        TaxRow("30", "घटाइये :- धारा 89 के तहत राहत", tax.row30ReliefSec89.toString())
-        TaxRow("31", "कुल आयकर देयता (Total Income Tax Liability)", tax.row31TotalTaxLiability.toString(), bold = true, color = Color(0xFFC00000))
+        TaxRow("18", "रूपये 4,00,000 तक (Nil)", fmt(tax.slab0To4L))
+        TaxRow("19", "रूपये 4,00,001 से 8,00,000 तक (5%)", fmt(tax.slab4LTo8L))
+        TaxRow("20", "रूपये 8,00,001 से 12,00,000 तक (10%)", fmt(tax.slab8LTo12L))
+        TaxRow("21", "रूपये 12,00,001 से 16,00,000 तक (15%)", fmt(tax.slab12LTo16L))
+        TaxRow("22", "रूपये 16,00,001 से 20,00,000 तक (20%)", fmt(tax.slab16LTo20L))
+        TaxRow("23", "रूपये 20,00,001 से 24,00,000 तक (25%)", fmt(tax.slab20LTo24L))
+        TaxRow("24", "रूपये 24,00,001 से अधिक (30%)", fmt(tax.slabAbove24L))
+        TaxRow("25", "योग आयकर", fmt(tax.row25TotalIncomeTax), bold = true, color = Color(0xFFC00000))
+        TaxRow("26", "छूट धारा 87(A) / Marginal Relief U/S 115BAC(1A)", fmt(tax.row26Rebate87AOrMarginalRelief))
+        TaxRow("27", "शेष आयकर (25-26)", fmt(tax.row27BalanceTax), bold = true, color = Color(0xFFC00000))
+        TaxRow("28", "आयकर पर उपकर (शिक्षा उपकर 2% + उच्च शिक्षा 2%) कुल 4%", fmt(tax.row28Cess4Percent))
+        TaxRow("29", "कुल आयकर (27 + 28)", fmt(tax.row29TotalTaxWithCess), bold = true, color = Color(0xFFC00000))
+        TaxRow("30", "घटाइये :- धारा 89 के तहत राहत", fmt(tax.row30ReliefSec89))
+        TaxRow("31", "कुल आयकर देयता (Total Income Tax Liability)", fmt(tax.row31TotalTaxLiability), bold = true, color = Color(0xFFC00000))
         TaxRow("32", "वेतन बिल से आयकर कटौती का विवरण", "", bold = true)
-        TaxRow("33", "नवम्बर 2026 तक आयकर कटौती", tax.row33TdsUptoNov.toString())
-        TaxRow("34", "दिसम्बर 2026 में आयकर कटौती", tax.row34TdsDec.toString())
-        TaxRow("35", "जनवरी 2027 में आयकर कटौती", tax.row35TdsJan.toString())
-        TaxRow("36", "फरवरी 2027 में आयकर कटौती", tax.row36TdsFeb.toString())
-        TaxRow("37", "अन्य बिलों से आयकर कटौती (बोनस, एरियर, सरेण्डर आदि)", tax.row37TdsOtherBills.toString())
-        TaxRow("38", "वेतन बिल के अतिरिक्त आयकर कटौती (अग्रिम कर आदि)", tax.row38TdsOtherThanSalary.toString())
-        TaxRow("39", "कुल आयकर जमा (Total of 33 to 38)", tax.row39TotalTaxDeposited.toString(), bold = true, color = Color(0xFF0070C0))
-        TaxRow("Pay", tax.payableLabel, tax.payableOrRefundable.toString(), bold = true, color = Color(0xFFC00000))
+        TaxRow("33", "नवम्बर 2026 तक आयकर कटौती", fmt(tax.row33TdsUptoNov))
+        TaxRow("34", "दिसम्बर 2026 में आयकर कटौती", fmt(tax.row34TdsDec))
+        TaxRow("35", "जनवरी 2027 में आयकर कटौती", fmt(tax.row35TdsJan))
+        TaxRow("36", "फरवरी 2027 में आयकर कटौती", fmt(tax.row36TdsFeb))
+        TaxRow("37", "अन्य बिलों से आयकर कटौती (बोनस, एरियर, सरेण्डर आदि)", fmt(tax.row37TdsOtherBills))
+        TaxRow("38", "वेतन बिल के अतिरिक्त आयकर कटौती (अग्रिम कर आदि)", fmt(tax.row38TdsOtherThanSalary))
+        TaxRow("39", "कुल आयकर जमा (Total of 33 to 38)", fmt(tax.row39TotalTaxDeposited), bold = true, color = Color(0xFF0070C0))
+        TaxRow("Pay", tax.payableLabel, fmt(tax.payableOrRefundable), bold = true, color = Color(0xFFC00000))
 
         Spacer(modifier = Modifier.height(24.dp))
     }

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.model.Ga55aHeadings
 import com.rajtax.calculator.model.Ga55aRow
 
@@ -43,6 +44,7 @@ fun Ga55aScreen(
     onUpdateRow: (Ga55aRow) -> Unit,
     onUpdateHeadings: (Ga55aHeadings) -> Unit
 ) {
+    val fmt = IndianFormat::format
     var editingRow by remember { mutableStateOf<Ga55aRow?>(null) }
     var showBulkTdsDialog by remember { mutableStateOf(false) }
     var showHeadingsDialog by remember { mutableStateOf(false) }
@@ -122,30 +124,30 @@ fun Ga55aScreen(
                         .clickable { editingRow = row }
                 ) {
                     DataCell(displayLabel, 96.dp, bold = true)
-                    DataCell(row.basicPay.toString(), 80.dp)
-                    DataCell(row.da.toString(), 76.dp)
-                    DataCell(row.hra.toString(), 70.dp)
-                    DataCell(row.splPay.toString(), 66.dp)
-                    DataCell(row.cca.toString(), 60.dp)
-                    DataCell(row.washingAllow.toString(), 60.dp)
-                    DataCell(row.rop.toString(), 60.dp)
-                    DataCell(row.bonus.toString(), 66.dp)
-                    DataCell(row.otherAllowance.toString(), 80.dp)
-                    DataCell(row.grossSalary.toString(), 88.dp, bold = true, color = Color(0xFFC00000))
-                    DataCell(row.gpf.toString(), 76.dp)
-                    DataCell(row.gpfLoan.toString(), 72.dp)
-                    DataCell(row.si.toString(), 68.dp)
-                    DataCell(row.siLoanInt.toString(), 68.dp)
-                    DataCell(row.rghs.toString(), 62.dp)
-                    DataCell(row.lic.toString(), 66.dp)
-                    DataCell(row.groupInsurance.toString(), 60.dp)
-                    DataCell(row.incomeTaxTds.toString(), 78.dp, bold = true)
-                    DataCell(row.hitkariNidhi.toString(), 64.dp)
-                    DataCell(row.cmCoronaRelief.toString(), 70.dp)
-                    DataCell(row.cooperative.toString(), 64.dp)
-                    DataCell(row.otherDeduction.toString(), 80.dp)
-                    DataCell(row.totalDeduction.toString(), 84.dp, bold = true)
-                    DataCell(row.netPayment.toString(), 88.dp, bold = true, color = Color(0xFFC00000))
+                    DataCell(fmt(row.basicPay), 80.dp)
+                    DataCell(fmt(row.da), 76.dp)
+                    DataCell(fmt(row.hra), 70.dp)
+                    DataCell(fmt(row.splPay), 66.dp)
+                    DataCell(fmt(row.cca), 60.dp)
+                    DataCell(fmt(row.washingAllow), 60.dp)
+                    DataCell(fmt(row.rop), 60.dp)
+                    DataCell(fmt(row.bonus), 66.dp)
+                    DataCell(fmt(row.otherAllowance), 80.dp)
+                    DataCell(fmt(row.grossSalary), 88.dp, bold = true, color = Color(0xFFC00000))
+                    DataCell(fmt(row.gpf), 76.dp)
+                    DataCell(fmt(row.gpfLoan), 72.dp)
+                    DataCell(fmt(row.si), 68.dp)
+                    DataCell(fmt(row.siLoanInt), 68.dp)
+                    DataCell(fmt(row.rghs), 62.dp)
+                    DataCell(fmt(row.lic), 66.dp)
+                    DataCell(fmt(row.groupInsurance), 60.dp)
+                    DataCell(fmt(row.incomeTaxTds), 78.dp, bold = true)
+                    DataCell(fmt(row.hitkariNidhi), 64.dp)
+                    DataCell(fmt(row.cmCoronaRelief), 70.dp)
+                    DataCell(fmt(row.cooperative), 64.dp)
+                    DataCell(fmt(row.otherDeduction), 80.dp)
+                    DataCell(fmt(row.totalDeduction), 84.dp, bold = true)
+                    DataCell(fmt(row.netPayment), 88.dp, bold = true, color = Color(0xFFC00000))
                     DataCell(row.billInfo, 120.dp)
                 }
             }
@@ -153,30 +155,30 @@ fun Ga55aScreen(
             // Total Row
             Row(modifier = Modifier.background(Color(0xFFF3F6FA))) {
                 DataCell("TOTAL", 96.dp, bold = true, color = Color(0xFFC00000))
-                DataCell(rows.sumOf { it.basicPay }.toString(), 80.dp, bold = true)
-                DataCell(rows.sumOf { it.da }.toString(), 76.dp, bold = true)
-                DataCell(rows.sumOf { it.hra }.toString(), 70.dp, bold = true)
-                DataCell(rows.sumOf { it.splPay }.toString(), 66.dp, bold = true)
-                DataCell(rows.sumOf { it.cca }.toString(), 60.dp, bold = true)
-                DataCell(rows.sumOf { it.washingAllow }.toString(), 60.dp, bold = true)
-                DataCell(rows.sumOf { it.rop }.toString(), 60.dp, bold = true)
-                DataCell(rows.sumOf { it.bonus }.toString(), 66.dp, bold = true)
-                DataCell(rows.sumOf { it.otherAllowance }.toString(), 80.dp, bold = true)
-                DataCell(rows.sumOf { it.grossSalary }.toString(), 88.dp, bold = true, color = Color(0xFFC00000))
-                DataCell(rows.sumOf { it.gpf }.toString(), 76.dp, bold = true)
-                DataCell(rows.sumOf { it.gpfLoan }.toString(), 72.dp, bold = true)
-                DataCell(rows.sumOf { it.si }.toString(), 68.dp, bold = true)
-                DataCell(rows.sumOf { it.siLoanInt }.toString(), 68.dp, bold = true)
-                DataCell(rows.sumOf { it.rghs }.toString(), 62.dp, bold = true)
-                DataCell(rows.sumOf { it.lic }.toString(), 66.dp, bold = true)
-                DataCell(rows.sumOf { it.groupInsurance }.toString(), 60.dp, bold = true)
-                DataCell(rows.sumOf { it.incomeTaxTds }.toString(), 78.dp, bold = true)
-                DataCell(rows.sumOf { it.hitkariNidhi }.toString(), 64.dp, bold = true)
-                DataCell(rows.sumOf { it.cmCoronaRelief }.toString(), 70.dp, bold = true)
-                DataCell(rows.sumOf { it.cooperative }.toString(), 64.dp, bold = true)
-                DataCell(rows.sumOf { it.otherDeduction }.toString(), 80.dp, bold = true)
-                DataCell(rows.sumOf { it.totalDeduction }.toString(), 84.dp, bold = true)
-                DataCell(rows.sumOf { it.netPayment }.toString(), 88.dp, bold = true, color = Color(0xFFC00000))
+                DataCell(fmt(rows.sumOf { it.basicPay }), 80.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.da }), 76.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.hra }), 70.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.splPay }), 66.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.cca }), 60.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.washingAllow }), 60.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.rop }), 60.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.bonus }), 66.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.otherAllowance }), 80.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.grossSalary }), 88.dp, bold = true, color = Color(0xFFC00000))
+                DataCell(fmt(rows.sumOf { it.gpf }), 76.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.gpfLoan }), 72.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.si }), 68.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.siLoanInt }), 68.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.rghs }), 62.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.lic }), 66.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.groupInsurance }), 60.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.incomeTaxTds }), 78.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.hitkariNidhi }), 64.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.cmCoronaRelief }), 70.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.cooperative }), 64.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.otherDeduction }), 80.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.totalDeduction }), 84.dp, bold = true)
+                DataCell(fmt(rows.sumOf { it.netPayment }), 88.dp, bold = true, color = Color(0xFFC00000))
                 DataCell("", 120.dp)
             }
         }
@@ -294,7 +296,7 @@ private fun EditRowDialog(
         text = {
             Column(modifier = Modifier.height(420.dp).verticalScroll(rememberScrollState())) {
                 Text(
-                    "Gross: ₹${draft.grossSalary} | Ded: ₹${draft.totalDeduction} | Net: ₹${draft.netPayment}",
+                    "Gross: ₹${IndianFormat.format(draft.grossSalary)} | Ded: ₹${IndianFormat.format(draft.totalDeduction)} | Net: ₹${IndianFormat.format(draft.netPayment)}",
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )

@@ -2,13 +2,14 @@ package com.rajtax.calculator.print
 
 import android.text.TextUtils
 import com.rajtax.calculator.data.EmployeeProfileBundle
+import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.model.TaxComputationResult
 
 object ReportHtmlBuilder {
 
     private fun esc(text: String): String = TextUtils.htmlEncode(text).replace("\n", "<br/>")
 
-    private fun fmt(v: Long): String = v.toString()
+    private fun fmt(v: Long): String = IndianFormat.format(v)
 
     fun buildGa55aDocument(bundle: EmployeeProfileBundle): String {
         return """
@@ -91,7 +92,7 @@ object ReportHtmlBuilder {
     }
 
     private fun ga55aCss(): String = """
-        .ga-wrap { width: 100%; font-size: 7.4pt; }
+        .ga-wrap { width: 100%; font-size: 6.8pt; }
         .ga-office { text-align: center; font-size: 13pt; font-weight: bold; color: #C00000; margin-bottom: 1px; }
         .ga-sub { text-align: center; font-size: 11pt; font-weight: bold; color: #002060; margin-bottom: 4px; }
         .ga-info { width: 100%; border-collapse: collapse; margin-bottom: 2px; font-size: 8.5pt; }
@@ -100,18 +101,18 @@ object ReportHtmlBuilder {
         .ga-info .val { font-weight: bold; text-align: left; color: #0066CC; }
         .ga-info .b-med td { border-bottom: 2px solid #000; }
         .ga-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
-        .ga-tbl th, .ga-tbl td { border: 1px solid #222; text-align: center; vertical-align: middle; padding: 1.5px 1px; overflow: hidden; }
-        .ga-tbl th { font-weight: bold; font-size: 7.4pt; border-top: 2px solid #000; background: #F8FAFC; }
+        .ga-tbl th, .ga-tbl td { border: 1px solid #222; text-align: center; vertical-align: middle; padding: 1.5px 1px; overflow: hidden; white-space: nowrap; }
+        .ga-tbl th { font-weight: bold; font-size: 7.2pt; border-top: 2px solid #000; background: #F8FAFC; }
         .ga-tbl th.v-hdr { height: 76px; vertical-align: bottom; padding-bottom: 3px; }
         .v-txt { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; white-space: nowrap; line-height: 1.05; }
-        .ga-tbl td.month-col { font-weight: bold; border-left: 2px solid #000; font-size: 7.2pt; }
+        .ga-tbl td.month-col { font-weight: bold; border-left: 2px solid #000; font-size: 7pt; white-space: normal; }
         .ga-tbl th.month-hdr { border-left: 2px solid #000; }
-        .ga-tbl th.bill-hdr { border-right: 2px solid #000; }
-        .ga-tbl td.bill-col { border-right: 2px solid #000; font-size: 6.5pt; }
+        .ga-tbl th.bill-hdr { border-right: 2px solid #000; white-space: normal; }
+        .ga-tbl td.bill-col { border-right: 2px solid #000; font-size: 6.3pt; white-space: normal; }
         .ga-tbl td.blue-val { color: #0066CC; font-weight: bold; }
         .ga-tbl td.maroon-val { color: #C00000; font-weight: bold; }
-        .ga-tbl tr.special-row td.month-col { color: #000; font-size: 6.8pt; line-height: 1.05; }
-        .ga-tbl tr.total-row td { border-top: 1.5px solid #000; border-bottom: 2px solid #000; height: 52px; font-weight: bold; font-size: 8pt; background: #F8FAFC; }
+        .ga-tbl tr.special-row td.month-col { color: #000; font-size: 6.6pt; line-height: 1.05; }
+        .ga-tbl tr.total-row td { border-top: 1.5px solid #000; border-bottom: 2px solid #000; height: 54px; font-weight: bold; font-size: 7.8pt; background: #F8FAFC; }
         .ga-foot { width: 100%; margin-top: 10px; font-size: 9pt; font-weight: bold; }
         .ga-foot td { text-align: center; vertical-align: top; }
     """.trimIndent()
@@ -163,30 +164,30 @@ object ReportHtmlBuilder {
             bodyRows.append("</tr>")
         }
 
-        val totBasic = rows.sumOf { it.basicPay }
-        val totDa = rows.sumOf { it.da }
-        val totHra = rows.sumOf { it.hra }
-        val totSpl = rows.sumOf { it.splPay }
-        val totCca = rows.sumOf { it.cca }
-        val totWash = rows.sumOf { it.washingAllow }
-        val totRop = rows.sumOf { it.rop }
-        val totBonus = rows.sumOf { it.bonus }
-        val totOthAllow = rows.sumOf { it.otherAllowance }
-        val totGross = rows.sumOf { it.grossSalary }
-        val totGpf = rows.sumOf { it.gpf }
-        val totGpfL = rows.sumOf { it.gpfLoan }
-        val totSi = rows.sumOf { it.si }
-        val totSiL = rows.sumOf { it.siLoanInt }
-        val totRghs = rows.sumOf { it.rghs }
-        val totLic = rows.sumOf { it.lic }
-        val totGis = rows.sumOf { it.groupInsurance }
-        val totTds = rows.sumOf { it.incomeTaxTds }
-        val totHitkari = rows.sumOf { it.hitkariNidhi }
-        val totCm = rows.sumOf { it.cmCoronaRelief }
-        val totCoop = rows.sumOf { it.cooperative }
-        val totOthDed = rows.sumOf { it.otherDeduction }
-        val totDed = rows.sumOf { it.totalDeduction }
-        val totNet = rows.sumOf { it.netPayment }
+        val totBasic = fmt(rows.sumOf { it.basicPay })
+        val totDa = fmt(rows.sumOf { it.da })
+        val totHra = fmt(rows.sumOf { it.hra })
+        val totSpl = fmt(rows.sumOf { it.splPay })
+        val totCca = fmt(rows.sumOf { it.cca })
+        val totWash = fmt(rows.sumOf { it.washingAllow })
+        val totRop = fmt(rows.sumOf { it.rop })
+        val totBonus = fmt(rows.sumOf { it.bonus })
+        val totOthAllow = fmt(rows.sumOf { it.otherAllowance })
+        val totGross = fmt(rows.sumOf { it.grossSalary })
+        val totGpf = fmt(rows.sumOf { it.gpf })
+        val totGpfL = fmt(rows.sumOf { it.gpfLoan })
+        val totSi = fmt(rows.sumOf { it.si })
+        val totSiL = fmt(rows.sumOf { it.siLoanInt })
+        val totRghs = fmt(rows.sumOf { it.rghs })
+        val totLic = fmt(rows.sumOf { it.lic })
+        val totGis = fmt(rows.sumOf { it.groupInsurance })
+        val totTds = fmt(rows.sumOf { it.incomeTaxTds })
+        val totHitkari = fmt(rows.sumOf { it.hitkariNidhi })
+        val totCm = fmt(rows.sumOf { it.cmCoronaRelief })
+        val totCoop = fmt(rows.sumOf { it.cooperative })
+        val totOthDed = fmt(rows.sumOf { it.otherDeduction })
+        val totDed = fmt(rows.sumOf { it.totalDeduction })
+        val totNet = fmt(rows.sumOf { it.netPayment })
 
         return """
             <div class="ga-wrap">
@@ -218,32 +219,32 @@ object ReportHtmlBuilder {
                 <table class="ga-tbl">
                     <thead>
                         <tr>
-                            <th class="month-hdr" style="width:6.2%;">Month</th>
-                            <th class="v-hdr" style="width:4.1%;"><span class="v-txt">Basic Pay</span></th>
-                            <th class="v-hdr" style="width:3.9%;"><span class="v-txt">D.A.</span></th>
-                            <th class="v-hdr" style="width:3.5%;"><span class="v-txt">H.R.A.</span></th>
-                            <th class="v-hdr" style="width:2.9%;"><span class="v-txt">Spl. Pay</span></th>
-                            <th class="v-hdr" style="width:3.0%;"><span class="v-txt">CCA</span></th>
-                            <th class="v-hdr" style="width:2.9%;"><span class="v-txt">Washing Allow.</span></th>
-                            <th class="v-hdr" style="width:3.4%;"><span class="v-txt">ROP (in minus)</span></th>
-                            <th class="v-hdr" style="width:2.8%;"><span class="v-txt">BONUS</span></th>
-                            <th class="v-hdr" style="width:3.0%; color:#0066CC;"><span class="v-txt">${esc(h.otherAllowanceTitle)}</span></th>
-                            <th class="v-hdr" style="width:4.3%;"><span class="v-txt">Gross Salary</span></th>
-                            <th class="v-hdr" style="width:3.7%;"><span class="v-txt">GPF/GPF 2004</span></th>
-                            <th class="v-hdr" style="width:3.0%;"><span class="v-txt">GPF LOAN</span></th>
-                            <th class="v-hdr" style="width:3.1%;"><span class="v-txt">SI</span></th>
-                            <th class="v-hdr" style="width:3.2%;"><span class="v-txt">SI LOAN + INT</span></th>
-                            <th class="v-hdr" style="width:2.8%;"><span class="v-txt">RGHS</span></th>
-                            <th class="v-hdr" style="width:3.2%;"><span class="v-txt">LIC</span></th>
-                            <th class="v-hdr" style="width:3.1%;"><span class="v-txt">Group Ins. Acc.</span></th>
-                            <th class="v-hdr" style="width:3.5%;"><span class="v-txt">Income Tax / TDS</span></th>
-                            <th class="v-hdr" style="width:2.8%;"><span class="v-txt">Hitkari nidhi</span></th>
-                            <th class="v-hdr" style="width:3.0%;"><span class="v-txt">CM Corona</span></th>
-                            <th class="v-hdr" style="width:2.7%;"><span class="v-txt">Cooperative</span></th>
-                            <th class="v-hdr" style="width:3.0%; color:#0066CC;"><span class="v-txt">${esc(h.otherDeductionTitle)}</span></th>
-                            <th class="v-hdr" style="width:4.1%;"><span class="v-txt">Total Deduction</span></th>
-                            <th class="v-hdr" style="width:4.5%;"><span class="v-txt">Net Payment</span></th>
-                            <th class="bill-hdr" style="width:7.3%;">Bill No. - Date<br/>/<br/>TV No. - Date</th>
+                            <th class="month-hdr" style="width:6.0%;">Month</th>
+                            <th class="v-hdr" style="width:4.4%;"><span class="v-txt">Basic Pay</span></th>
+                            <th class="v-hdr" style="width:4.2%;"><span class="v-txt">D.A.</span></th>
+                            <th class="v-hdr" style="width:3.6%;"><span class="v-txt">H.R.A.</span></th>
+                            <th class="v-hdr" style="width:2.7%;"><span class="v-txt">Spl. Pay</span></th>
+                            <th class="v-hdr" style="width:2.8%;"><span class="v-txt">CCA</span></th>
+                            <th class="v-hdr" style="width:2.7%;"><span class="v-txt">Washing Allow.</span></th>
+                            <th class="v-hdr" style="width:3.1%;"><span class="v-txt">ROP (in minus)</span></th>
+                            <th class="v-hdr" style="width:2.7%;"><span class="v-txt">BONUS</span></th>
+                            <th class="v-hdr" style="width:2.9%; color:#0066CC;"><span class="v-txt">${esc(h.otherAllowanceTitle)}</span></th>
+                            <th class="v-hdr" style="width:4.9%;"><span class="v-txt">Gross Salary</span></th>
+                            <th class="v-hdr" style="width:3.9%;"><span class="v-txt">GPF/GPF 2004</span></th>
+                            <th class="v-hdr" style="width:2.8%;"><span class="v-txt">GPF LOAN</span></th>
+                            <th class="v-hdr" style="width:3.3%;"><span class="v-txt">SI</span></th>
+                            <th class="v-hdr" style="width:3.0%;"><span class="v-txt">SI LOAN + INT</span></th>
+                            <th class="v-hdr" style="width:2.9%;"><span class="v-txt">RGHS</span></th>
+                            <th class="v-hdr" style="width:3.3%;"><span class="v-txt">LIC</span></th>
+                            <th class="v-hdr" style="width:3.0%;"><span class="v-txt">Group Ins. Acc.</span></th>
+                            <th class="v-hdr" style="width:3.8%;"><span class="v-txt">Income Tax / TDS</span></th>
+                            <th class="v-hdr" style="width:2.7%;"><span class="v-txt">Hitkari nidhi</span></th>
+                            <th class="v-hdr" style="width:2.8%;"><span class="v-txt">CM Corona</span></th>
+                            <th class="v-hdr" style="width:2.5%;"><span class="v-txt">Cooperative</span></th>
+                            <th class="v-hdr" style="width:2.9%; color:#0066CC;"><span class="v-txt">${esc(h.otherDeductionTitle)}</span></th>
+                            <th class="v-hdr" style="width:4.6%;"><span class="v-txt">Total Deduction</span></th>
+                            <th class="v-hdr" style="width:4.9%;"><span class="v-txt">Net Payment</span></th>
+                            <th class="bill-hdr" style="width:6.6%;">Bill No. - Date<br/>/<br/>TV No. - Date</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -309,7 +310,7 @@ object ReportHtmlBuilder {
         .val-mc { text-align: center; font-weight: bold; color: #C00000; }
         .val-r { text-align: right; font-weight: bold; color: #002060; }
         .val-bc { text-align: center; font-weight: bold; color: #0070C0; }
-        .pay-lbl { text-align: right; font-weight: bold; color: #00B050; font-size: 9.5pt; }
+        .pay-lbl { text-align: right; font-weight: bold; color: #C00000; font-size: 9.5pt; }
         .tx-foot { width: 100%; margin-top: 12px; font-size: 9pt; font-weight: bold; }
         .tx-foot td { text-align: center; vertical-align: top; }
         .tx-disc { margin-top: 8px; border: 1px solid #333; background: #F8FAFC; padding: 4px 6px; font-size: 7.5pt; text-align: center; font-weight: bold; color: #002060; }
@@ -337,74 +338,74 @@ object ReportHtmlBuilder {
                     <tr>
                         <td class="sn">2</td>
                         <td colspan="11" class="lbl">आय : वित्तीय वर्ष :- 2026-27 में प्राप्त कुल वेतन (कर योग्य सुविधाओं के मूल्य सहित)</td>
-                        <td colspan="2" class="val-b">${t.row2GrossSalary}</td>
+                        <td colspan="2" class="val-b">${fmt(t.row2GrossSalary)}</td>
                     </tr>
                     <tr>
                         <td class="sn">3</td>
                         <td colspan="11" class="lbl">घटायें- धारा 10(14) के अन्तर्गत अन्य भत्ते जो कर मुक्त है।</td>
-                        <td colspan="2" class="val-c" style="text-align:left;">${t.row3ExemptSec10_14}</td>
+                        <td colspan="2" class="val-c" style="text-align:left;">${fmt(t.row3ExemptSec10_14)}</td>
                     </tr>
                     <tr>
                         <td class="sn">4</td>
                         <td colspan="11" class="lbl-r">शेष (2-3)</td>
-                        <td colspan="2" class="val-b">${t.row4Balance}</td>
+                        <td colspan="2" class="val-b">${fmt(t.row4Balance)}</td>
                     </tr>
                     <tr>
                         <td class="sn">5</td>
                         <td colspan="9" class="lbl">स्टैण्डर्ड डिडक्शन (Standard Deduction) 75,000 (अधिकतम) धारा 16 (ia)</td>
-                        <td colspan="2" class="val-c">${t.row5StdDeduction}</td>
+                        <td colspan="2" class="val-c">${fmt(t.row5StdDeduction)}</td>
                         <td colspan="2" rowspan="4" class="val-c"></td>
                     </tr>
                     <tr>
                         <td class="sn">6</td>
                         <td colspan="9" class="lbl">एनपीएस योजना में नियोक्ता द्वारा पेंशन अंशदान की राशि धारा 80CCD(2) upto 14%</td>
-                        <td colspan="2" class="val-c">${t.row6NpsEmployer}</td>
+                        <td colspan="2" class="val-c">${fmt(t.row6NpsEmployer)}</td>
                     </tr>
                     <tr>
                         <td class="sn">7</td>
                         <td colspan="9" class="lbl">पारिवारिक पेंशन पर मानक कटौती धारा 57 अधिकतम 25,000 रूपये</td>
-                        <td colspan="2" class="val-c">${t.row7FamilyPensionDed}</td>
+                        <td colspan="2" class="val-c">${fmt(t.row7FamilyPensionDed)}</td>
                     </tr>
                     <tr>
                         <td class="sn">8</td>
                         <td colspan="9" class="lbl">नई कर व्यवस्था के तहत कोई अन्य कटौती</td>
-                        <td colspan="2" class="val-c">${t.row8OtherDeduction}</td>
+                        <td colspan="2" class="val-c">${fmt(t.row8OtherDeduction)}</td>
                     </tr>
                     <tr>
                         <td class="sn">9</td>
                         <td colspan="11" class="lbl-r">कुल कटौती ( 5 + 6 + 7 + 8)</td>
-                        <td colspan="2" class="val-c" style="text-align:left;">${t.row9TotalDeduction}</td>
+                        <td colspan="2" class="val-c" style="text-align:left;">${fmt(t.row9TotalDeduction)}</td>
                     </tr>
                     <tr>
                         <td class="sn">10</td>
                         <td colspan="11" class="lbl-r">शेष (4-9)</td>
-                        <td colspan="2" class="val-b">${t.row10Balance}</td>
+                        <td colspan="2" class="val-b">${fmt(t.row10Balance)}</td>
                     </tr>
                     <tr>
                         <td class="sn">11</td>
                         <td colspan="9" class="lbl">गृह सम्पति से आय</td>
-                        <td colspan="2" class="val-c">${t.row11HousePropertyIncome}</td>
+                        <td colspan="2" class="val-c">${fmt(t.row11HousePropertyIncome)}</td>
                         <td colspan="2" rowspan="2" class="val-c"></td>
                     </tr>
                     <tr>
                         <td class="sn">12</td>
                         <td colspan="9" class="lbl">अन्य आय (बचत खाते पर ब्याज/एफ.डी/आवर्ती जमा/एमआईएस/अन्य)</td>
-                        <td colspan="2" class="val-c">${t.row12OtherIncome}</td>
+                        <td colspan="2" class="val-c">${fmt(t.row12OtherIncome)}</td>
                     </tr>
                     <tr>
                         <td class="sn">13</td>
                         <td colspan="11" class="lbl-r">योग (11+12)</td>
-                        <td colspan="2" class="val-c" style="text-align:left;">${t.row13TotalOtherIncome}</td>
+                        <td colspan="2" class="val-c" style="text-align:left;">${fmt(t.row13TotalOtherIncome)}</td>
                     </tr>
                     <tr>
                         <td class="sn">14</td>
                         <td colspan="11" class="lbl-rm">कर योग्य आय (10 + 13)</td>
-                        <td colspan="2" class="val-m">${t.row14TaxableIncome}</td>
+                        <td colspan="2" class="val-m">${fmt(t.row14TaxableIncome)}</td>
                     </tr>
                     <tr>
                         <td class="sn">15</td>
                         <td colspan="11" class="lbl-m">कुल आय की राशि को सम्पूर्ण करना ( दस के गुणक में ) धारा 288A</td>
-                        <td colspan="2" class="val-m">${t.row15RoundedIncome288A}</td>
+                        <td colspan="2" class="val-m">${fmt(t.row15RoundedIncome288A)}</td>
                     </tr>
                     <tr>
                         <td class="sn">16</td>
@@ -421,78 +422,78 @@ object ReportHtmlBuilder {
                         <td class="sn">18</td>
                         <td colspan="9" class="lbl">रूपये 4,00,000 तक</td>
                         <td colspan="2" class="val-c">Nil</td>
-                        <td colspan="2" class="val-c" style="text-align:left;">${t.slab0To4L}</td>
+                        <td colspan="2" class="val-c" style="text-align:left;">${fmt(t.slab0To4L)}</td>
                     </tr>
                     <tr>
                         <td class="sn">19</td>
                         <td colspan="9" class="lbl">रूपये 4,00,001 से रूपये 8,00,000 तक</td>
                         <td colspan="2" class="val-c">5%</td>
-                        <td colspan="2" class="val-c" style="text-align:left;">${t.slab4LTo8L}</td>
+                        <td colspan="2" class="val-c" style="text-align:left;">${fmt(t.slab4LTo8L)}</td>
                     </tr>
                     <tr>
                         <td class="sn">20</td>
                         <td colspan="9" class="lbl">रूपये 8,00,001 से रूपये 12,00,000 तक</td>
                         <td colspan="2" class="val-c">10%</td>
-                        <td colspan="2" class="val-c" style="text-align:left;">${t.slab8LTo12L}</td>
+                        <td colspan="2" class="val-c" style="text-align:left;">${fmt(t.slab8LTo12L)}</td>
                     </tr>
                     <tr>
                         <td class="sn">21</td>
                         <td colspan="9" class="lbl">रूपये 12,00,001 से रूपये 16,00,000 तक</td>
                         <td colspan="2" class="val-c">15%</td>
-                        <td colspan="2" class="val-c" style="text-align:left;">${t.slab12LTo16L}</td>
+                        <td colspan="2" class="val-c" style="text-align:left;">${fmt(t.slab12LTo16L)}</td>
                     </tr>
                     <tr>
                         <td class="sn">22</td>
                         <td colspan="9" class="lbl">रूपये 16,00,001 से रूपये 20,00,000 तक</td>
                         <td colspan="2" class="val-c">20%</td>
-                        <td colspan="2" class="val-c" style="text-align:left;">${t.slab16LTo20L}</td>
+                        <td colspan="2" class="val-c" style="text-align:left;">${fmt(t.slab16LTo20L)}</td>
                     </tr>
                     <tr>
                         <td class="sn">23</td>
                         <td colspan="9" class="lbl">रूपये 20,00,001 से रूपये 24,00,000 तक</td>
                         <td colspan="2" class="val-c">25%</td>
-                        <td colspan="2" class="val-c" style="text-align:left;">${t.slab20LTo24L}</td>
+                        <td colspan="2" class="val-c" style="text-align:left;">${fmt(t.slab20LTo24L)}</td>
                     </tr>
                     <tr>
                         <td class="sn">24</td>
                         <td colspan="9" class="lbl">रूपये 24,00,001 से अधिक</td>
                         <td colspan="2" class="val-c">30%</td>
-                        <td colspan="2" class="val-c" style="text-align:left;">${t.slabAbove24L}</td>
+                        <td colspan="2" class="val-c" style="text-align:left;">${fmt(t.slabAbove24L)}</td>
                     </tr>
                     <tr>
                         <td class="sn">25</td>
                         <td colspan="11" class="lbl-m">योग आयकर</td>
-                        <td colspan="2" class="val-mc">${t.row25TotalIncomeTax}</td>
+                        <td colspan="2" class="val-mc">${fmt(t.row25TotalIncomeTax)}</td>
                     </tr>
                     <tr>
                         <td class="sn">26</td>
                         <td colspan="11" class="lbl">छूट धारा 87(A) / Marginal Relief U/S 115 BAC (1A)</td>
-                        <td colspan="2" class="val-c" style="color:#000;">${t.row26Rebate87AOrMarginalRelief}</td>
+                        <td colspan="2" class="val-c" style="color:#000;">${fmt(t.row26Rebate87AOrMarginalRelief)}</td>
                     </tr>
                     <tr>
                         <td class="sn">27</td>
                         <td colspan="11" class="lbl-m">शेष आयकर (25-26)</td>
-                        <td colspan="2" class="val-mc">${t.row27BalanceTax}</td>
+                        <td colspan="2" class="val-mc">${fmt(t.row27BalanceTax)}</td>
                     </tr>
                     <tr>
                         <td class="sn">28</td>
                         <td colspan="11" class="lbl">आयकर पर उपकर (शिक्षा उपकर 2% एवं उच्च शिक्षा के लिए अधिभार 2%) कुल 4%</td>
-                        <td colspan="2" class="val-c" style="color:#000;">${t.row28Cess4Percent}</td>
+                        <td colspan="2" class="val-c" style="color:#000;">${fmt(t.row28Cess4Percent)}</td>
                     </tr>
                     <tr>
                         <td class="sn">29</td>
                         <td colspan="11" class="lbl-m">कुल आयकर (27 + 28)</td>
-                        <td colspan="2" class="val-mc">${t.row29TotalTaxWithCess}</td>
+                        <td colspan="2" class="val-mc">${fmt(t.row29TotalTaxWithCess)}</td>
                     </tr>
                     <tr>
                         <td class="sn">30</td>
                         <td colspan="11" class="lbl">घटाइये :- धारा 89 के तहत राहत</td>
-                        <td colspan="2" class="val-c" style="color:#000;">${t.row30ReliefSec89}</td>
+                        <td colspan="2" class="val-c" style="color:#000;">${fmt(t.row30ReliefSec89)}</td>
                     </tr>
                     <tr>
                         <td class="sn">31</td>
                         <td colspan="11" class="lbl-m">कुल आयकर देयता (Total Income Tax Liability)</td>
-                        <td colspan="2" class="val-mc">${t.row31TotalTaxLiability}</td>
+                        <td colspan="2" class="val-mc">${fmt(t.row31TotalTaxLiability)}</td>
                     </tr>
                     <tr>
                         <td class="sn">32</td>
@@ -501,42 +502,42 @@ object ReportHtmlBuilder {
                     <tr>
                         <td class="sn">33</td>
                         <td colspan="9" class="lbl">नवम्बर 2026 तक आयकर कटौती</td>
-                        <td colspan="2" class="val-r">${t.row33TdsUptoNov}</td>
+                        <td colspan="2" class="val-r">${fmt(t.row33TdsUptoNov)}</td>
                         <td colspan="2" rowspan="6" class="val-c"></td>
                     </tr>
                     <tr>
                         <td class="sn">34</td>
                         <td colspan="9" class="lbl">दिसम्बर 2026 में आयकर कटौती</td>
-                        <td colspan="2" class="val-r">${t.row34TdsDec}</td>
+                        <td colspan="2" class="val-r">${fmt(t.row34TdsDec)}</td>
                     </tr>
                     <tr>
                         <td class="sn">35</td>
                         <td colspan="9" class="lbl">जनवरी 2027 में आयकर कटौती</td>
-                        <td colspan="2" class="val-r">${t.row35TdsJan}</td>
+                        <td colspan="2" class="val-r">${fmt(t.row35TdsJan)}</td>
                     </tr>
                     <tr>
                         <td class="sn">36</td>
                         <td colspan="9" class="lbl">फरवरी 2027 में आयकर कटौती</td>
-                        <td colspan="2" class="val-r">${t.row36TdsFeb}</td>
+                        <td colspan="2" class="val-r">${fmt(t.row36TdsFeb)}</td>
                     </tr>
                     <tr>
                         <td class="sn">37</td>
                         <td colspan="9" class="lbl">अन्य बिलों से आयकर कटौती ( बोनस, एरियर, सरेण्डर आदि से)</td>
-                        <td colspan="2" class="val-r">${t.row37TdsOtherBills}</td>
+                        <td colspan="2" class="val-r">${fmt(t.row37TdsOtherBills)}</td>
                     </tr>
                     <tr>
                         <td class="sn">38</td>
                         <td colspan="9" class="lbl">वेतन बिल के अतिरिक्त आयकर कटौती (अग्रिम कर आदि)</td>
-                        <td colspan="2" class="val-r">${t.row38TdsOtherThanSalary}</td>
+                        <td colspan="2" class="val-r">${fmt(t.row38TdsOtherThanSalary)}</td>
                     </tr>
                     <tr>
                         <td class="sn">39</td>
                         <td colspan="11" class="lbl-m">कुल आयकर जमा (Total of 33 to 38)</td>
-                        <td colspan="2" class="val-bc">${t.row39TotalTaxDeposited}</td>
+                        <td colspan="2" class="val-bc">${fmt(t.row39TotalTaxDeposited)}</td>
                     </tr>
                     <tr>
                         <td colspan="12" class="pay-lbl">${esc(t.payableLabel)}</td>
-                        <td colspan="2" class="val-mc" style="font-size:10pt;">${t.payableOrRefundable}</td>
+                        <td colspan="2" class="val-mc" style="font-size:10pt;">${fmt(t.payableOrRefundable)}</td>
                     </tr>
                 </table>
 

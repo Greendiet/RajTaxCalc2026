@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.rajtax.calculator.data.EmployeeProfileBundle
+import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.engine.TaxCalculationEngine
 
 @Composable
@@ -145,7 +146,7 @@ fun EmployeeListScreen(
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 Text(
-                                    text = "Gross: ₹${tax.row2GrossSalary} | Tax Liability: ₹${tax.row31TotalTaxLiability} | Net Payable: ₹${tax.payableOrRefundable}",
+                                    text = "Gross: ₹${IndianFormat.format(tax.row2GrossSalary)} | Tax Liability: ₹${IndianFormat.format(tax.row31TotalTaxLiability)} | Net Payable: ₹${IndianFormat.format(tax.payableOrRefundable)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary
