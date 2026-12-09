@@ -92,28 +92,30 @@ object ReportHtmlBuilder {
     }
 
     private fun ga55aCss(): String = """
-        .ga-wrap { width: 100%; font-size: 6.8pt; }
-        .ga-office { text-align: center; font-size: 13pt; font-weight: bold; color: #C00000; margin-bottom: 1px; }
-        .ga-sub { text-align: center; font-size: 11pt; font-weight: bold; color: #002060; margin-bottom: 4px; }
-        .ga-info { width: 100%; border-collapse: collapse; margin-bottom: 2px; font-size: 8.5pt; }
+        .ga-wrap { width: 100%; font-size: 7.5pt; }
+        .ga-office { text-align: center; font-size: 13.5pt; font-weight: bold; color: #C00000; margin-bottom: 1px; }
+        .ga-sub { text-align: center; font-size: 11.5pt; font-weight: bold; color: #002060; margin-bottom: 4px; }
+        .ga-info { width: 100%; border-collapse: collapse; margin-bottom: 3px; font-size: 8.8pt; }
         .ga-info td { padding: 2px 4px; }
         .ga-info .lbl { font-weight: bold; text-align: right; color: #002060; white-space: nowrap; }
         .ga-info .val { font-weight: bold; text-align: left; color: #0066CC; }
         .ga-info .b-med td { border-bottom: 2px solid #000; }
         .ga-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
-        .ga-tbl th, .ga-tbl td { border: 1px solid #222; text-align: center; vertical-align: middle; padding: 1.5px 1px; overflow: hidden; white-space: nowrap; }
-        .ga-tbl th { font-weight: bold; font-size: 7.2pt; border-top: 2px solid #000; background: #F8FAFC; }
-        .ga-tbl th.v-hdr { height: 76px; vertical-align: bottom; padding-bottom: 3px; }
-        .v-txt { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; white-space: nowrap; line-height: 1.05; }
-        .ga-tbl td.month-col { font-weight: bold; border-left: 2px solid #000; font-size: 7pt; white-space: normal; }
+        .ga-tbl th, .ga-tbl td { border: 1px solid #222; text-align: center; vertical-align: middle; padding: 3px 1.5px; overflow: hidden; white-space: nowrap; }
+        .ga-tbl tbody td { height: 18px; }
+        .ga-tbl th { font-weight: bold; font-size: 8pt; border-top: 2px solid #000; background: #F8FAFC; }
+        .ga-tbl th.v-hdr { height: 112px; vertical-align: bottom; padding-bottom: 4px; }
+        .v-txt { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; white-space: nowrap; line-height: 1.08; }
+        .ga-tbl td.month-col { font-weight: bold; border-left: 2px solid #000; font-size: 7.4pt; white-space: normal; }
         .ga-tbl th.month-hdr { border-left: 2px solid #000; }
         .ga-tbl th.bill-hdr { border-right: 2px solid #000; white-space: normal; }
-        .ga-tbl td.bill-col { border-right: 2px solid #000; font-size: 6.3pt; white-space: normal; }
+        .ga-tbl td.bill-col { border-right: 2px solid #000; font-size: 6.8pt; white-space: normal; }
         .ga-tbl td.blue-val { color: #0066CC; font-weight: bold; }
         .ga-tbl td.maroon-val { color: #C00000; font-weight: bold; }
-        .ga-tbl tr.special-row td.month-col { color: #000; font-size: 6.6pt; line-height: 1.05; }
-        .ga-tbl tr.total-row td { border-top: 1.5px solid #000; border-bottom: 2px solid #000; height: 54px; font-weight: bold; font-size: 7.8pt; background: #F8FAFC; }
-        .ga-foot { width: 100%; margin-top: 10px; font-size: 9pt; font-weight: bold; }
+        .ga-tbl tr.special-row td { height: 22px; }
+        .ga-tbl tr.special-row td.month-col { color: #000; font-size: 7pt; line-height: 1.08; }
+        .ga-tbl tr.total-row td { border-top: 1.5px solid #000; border-bottom: 2px solid #000; height: 68px; font-weight: bold; font-size: 8.4pt; background: #F8FAFC; }
+        .ga-foot { width: 100%; margin-top: 8px; font-size: 9pt; font-weight: bold; }
         .ga-foot td { text-align: center; vertical-align: top; }
     """.trimIndent()
 
