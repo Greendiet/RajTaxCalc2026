@@ -44,10 +44,20 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
 
     init {
         viewModelScope.launch {
-            if (dao.count() == 0) {
+            val existing = dao.getAllOnce()
+            if (existing.isEmpty()) {
                 val sample = createSampleBundle()
                 val newId = saveBundleToDb(sample)
                 selectBundle(sample.copy(id = newId))
+            } else {
+                val oldSample = existing.firstOrNull {
+                    it.employeeName == "Chandra Prakash Kurmi (Sample)"
+                }
+                if (oldSample != null) {
+                    val updatedSample = createSampleBundle().copy(id = oldSample.id)
+                    saveBundleToDb(updatedSample)
+                    selectBundle(updatedSample)
+                }
             }
         }
     }
@@ -190,20 +200,20 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
 
     private fun createSampleBundle(): EmployeeProfileBundle {
         val master = MasterData(
-            officeName = "Principal, Govt. Sr. Secondary School Todaraisingh (Tonk)",
+            officeName = "Principal, Govt. Sr. Secondary School Sidriyas (Bhilwara)",
             officeTan = "AAAAXXXXXA",
             ddoName = ":------------------",
-            employeeName = "Chandra Prakash Kurmi (Sample)",
-            employeePost = "Vice Principal",
+            employeeName = "Ranu Vaishnav",
+            employeePost = "Teacher",
             payLevel = "L-14",
             serviceCadre = "State Service",
             pan = "AAAAAXXXXA",
             bankAccount = "9XXXXXXXXXXXXX9",
             siNumber = "74XXX7",
             gpfNumber = "8XXXXX8",
-            siMonthlyDeduction = 7000L,
+            siMonthlyDeduction = 5000L,
             mobileNo = "9XXXXXXXX1",
-            marchBasicPay = 92700L,
+            marchBasicPay = 35800L,
             hraRate = "10%",
             surrenderTaken = true,
             surrenderBillMonth = 10,

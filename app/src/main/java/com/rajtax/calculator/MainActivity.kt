@@ -101,11 +101,11 @@ class MainActivity : ComponentActivity() {
                 val savePdfLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.CreateDocument("application/pdf")
                 ) { uri ->
-                    val b = currentBundle
-                    val t = taxResult
+                    val b = vm.currentBundle.value
+                    val t = vm.taxResult.value
                     if (uri != null && b != null && t != null) {
                         runCatching {
-                            context.contentResolver.openOutputStream(uri)?.use { os ->
+                            context.contentResolver.openOutputStream(uri, "wt")?.use { os ->
                                 PdfReportGenerator.writeCombinedPdf(b, t, os)
                             }
                         }.onSuccess {
@@ -257,26 +257,34 @@ class MainActivity : ComponentActivity() {
                                     bundle = bundle,
                                     tax = taxResult!!,
                                     onOpenCombinedPdf = {
+                                        val latestB = vm.currentBundle.value ?: bundle
+                                        val latestT = vm.taxResult.value ?: taxResult!!
                                         ReportPrinter.openOrShareCombinedPdf(
-                                            this@MainActivity, bundle, taxResult!!, share = false
+                                            this@MainActivity, latestB, latestT, share = false
                                         )
                                     },
                                     onSaveCombinedPdf = {
-                                        val safeName = bundle.master.employeeName
+                                        val latestB = vm.currentBundle.value ?: bundle
+                                        val safeName = latestB.master.employeeName
                                             .ifBlank { "Employee" }
                                             .replace(Regex("[^A-Za-z0-9_]"), "_")
-                                        savePdfLauncher.launch("GA55A_Tax_${safeName}_2026_27.pdf")
+                                        savePdfLauncher.launch("GA55A_Tax_${safeName}_${System.currentTimeMillis()}.pdf")
                                     },
                                     onShareCombinedPdf = {
+                                        val latestB = vm.currentBundle.value ?: bundle
+                                        val latestT = vm.taxResult.value ?: taxResult!!
                                         ReportPrinter.openOrShareCombinedPdf(
-                                            this@MainActivity, bundle, taxResult!!, share = true
+                                            this@MainActivity, latestB, latestT, share = true
                                         )
                                     },
                                     onPrintGa55a = {
-                                        ReportPrinter.printGa55a(this@MainActivity, bundle)
+                                        val latestB = vm.currentBundle.value ?: bundle
+                                        ReportPrinter.printGa55a(this@MainActivity, latestB)
                                     },
                                     onPrintTaxSheet = {
-                                        ReportPrinter.printTaxNewRegime(this@MainActivity, bundle, taxResult!!)
+                                        val latestB = vm.currentBundle.value ?: bundle
+                                        val latestT = vm.taxResult.value ?: taxResult!!
+                                        ReportPrinter.printTaxNewRegime(this@MainActivity, latestB, latestT)
                                     }
                                 )
                             } else EmptySelectionPrompt()

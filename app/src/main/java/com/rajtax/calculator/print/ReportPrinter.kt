@@ -26,10 +26,14 @@ object ReportPrinter {
         tax: TaxComputationResult,
         share: Boolean = false
     ) {
-        val dir = File(activity.cacheDir, "pdfs").apply { mkdirs() }
+        val dir = File(activity.cacheDir, "pdfs").apply {
+            mkdirs()
+            listFiles()?.forEach { it.delete() }
+        }
         val safeName = bundle.master.employeeName.ifBlank { "Employee" }
             .replace(Regex("[^A-Za-z0-9_]"), "_")
-        val outFile = File(dir, "GA55A_Tax_${safeName}_2026_27.pdf")
+        val stamp = System.currentTimeMillis()
+        val outFile = File(dir, "GA55A_Tax_${safeName}_2026_27_${stamp}.pdf")
         FileOutputStream(outFile).use { fos ->
             PdfReportGenerator.writeCombinedPdf(bundle, tax, fos)
         }

@@ -28,6 +28,9 @@ interface EmployeeProfileDao {
     @Query("SELECT * FROM employee_profiles ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<EmployeeProfileEntity>>
 
+    @Query("SELECT * FROM employee_profiles ORDER BY updatedAt DESC")
+    suspend fun getAllOnce(): List<EmployeeProfileEntity>
+
     @Query("SELECT COUNT(*) FROM employee_profiles")
     suspend fun count(): Int
 
