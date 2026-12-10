@@ -53,8 +53,16 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
                 val oldSample = existing.firstOrNull {
                     it.employeeName == "Chandra Prakash Kurmi (Sample)"
                 }
-                if (oldSample != null) {
-                    val updatedSample = createSampleBundle().copy(id = oldSample.id)
+                val oldRanuSample = existing.firstOrNull { entity ->
+                    if (entity.employeeName != "Ranu Vaishnav") return@firstOrNull false
+                    val b = runCatching {
+                        ProfileJsonSerializer.fromJson(entity.payloadJson, entity.id, entity.updatedAt)
+                    }.getOrNull() ?: return@firstOrNull false
+                    b.master.payLevel == "L-14" && (b.rows.firstOrNull()?.incomeTaxTds == 15000L)
+                }
+                val targetToUpgrade = oldSample ?: oldRanuSample
+                if (targetToUpgrade != null) {
+                    val updatedSample = createSampleBundle().copy(id = targetToUpgrade.id)
                     saveBundleToDb(updatedSample)
                     selectBundle(updatedSample)
                 }
@@ -214,7 +222,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
             ddoName = ":------------------",
             employeeName = "Ranu Vaishnav",
             employeePost = "Teacher",
-            payLevel = "L-14",
+            payLevel = "L-10",
             serviceCadre = "State Service",
             pan = "AAAAAXXXXA",
             bankAccount = "9XXXXXXXXXXXXX9",
@@ -234,7 +242,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
             ccaAmount = "NA"
         )
         val rows = TaxCalculationEngine.generateGa55aRows(master).map { row ->
-            if (!row.isSpecialRow) row.copy(incomeTaxTds = 15000L) else row
+            if (!row.isSpecialRow) row.copy(incomeTaxTds = 500L) else row
         }
         return EmployeeProfileBundle(
             master = master,

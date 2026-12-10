@@ -3,6 +3,7 @@ package com.rajtax.calculator
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,11 +29,13 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +57,7 @@ import com.rajtax.calculator.ui.screens.MasterDataScreen
 import com.rajtax.calculator.ui.screens.TaxPreviewScreen
 import com.rajtax.calculator.ui.screens.WelcomeCreatorDialog
 import com.rajtax.calculator.ui.theme.RajTaxTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
@@ -64,8 +70,34 @@ class MainActivity : ComponentActivity() {
                 val profiles by vm.profiles.collectAsState()
                 val currentBundle by vm.currentBundle.collectAsState()
                 val taxResult by vm.taxResult.collectAsState()
-                var selectedTab by remember { mutableIntStateOf(0) }
+                val tabs = listOf("Employees", "Master", "GA55A", "Deductions", "Tax & Print")
+                val pagerState = rememberPagerState(pageCount = { tabs.size })
+                val coroutineScope = rememberCoroutineScope()
+                val tabHistory = remember { mutableStateListOf(0) }
+                var popInProgress by remember { mutableStateOf(false) }
                 var showWelcomeDialog by rememberSaveable { mutableStateOf(true) }
+
+                LaunchedEffect(pagerState.settledPage) {
+                    val page = pagerState.settledPage
+                    if (popInProgress) {
+                        popInProgress = false
+                    } else if (tabHistory.lastOrNull() != page) {
+                        tabHistory.add(page)
+                    }
+                }
+
+                BackHandler(enabled = pagerState.currentPage != 0 || tabHistory.size > 1) {
+                    val prevPage = if (tabHistory.size > 1) {
+                        tabHistory.removeAt(tabHistory.lastIndex)
+                        tabHistory.last()
+                    } else {
+                        0
+                    }
+                    popInProgress = true
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage(prevPage)
+                    }
+                }
 
                 val exportLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.CreateDocument("application/json")
@@ -116,8 +148,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val tabs = listOf("Employees", "Master", "GA55A", "Deductions", "Tax & Print")
-
                 Scaffold(
                     topBar = {
                         TopAppBar(
@@ -154,7 +184,7 @@ class MainActivity : ComponentActivity() {
                     },
                     bottomBar = {
                         val t = taxResult
-                        if (t != null && selectedTab in 1..3) {
+                        if (t != null && pagerState.currentPage in 1..3) {
                             Surface(
                                 shadowElevation = 8.dp,
                                 color = Color.White
@@ -191,104 +221,115 @@ class MainActivity : ComponentActivity() {
                 ) { padding ->
                     Column(modifier = Modifier.fillMaxSize().padding(padding)) {
                         ScrollableTabRow(
-                            selectedTabIndex = selectedTab,
+                            selectedTabIndex = pagerState.currentPage,
                             edgePadding = 8.dp,
                             containerColor = Color.White
                         ) {
                             tabs.forEachIndexed { idx, title ->
                                 Tab(
-                                    selected = selectedTab == idx,
-                                    onClick = { selectedTab = idx },
+                                    selected = pagerState.currentPage == idx,
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            pagerState.animateScrollToPage(idx)
+                                        }
+                                    },
                                     text = {
                                         Text(
                                             title,
-                                            fontWeight = if (selectedTab == idx) FontWeight.Bold else FontWeight.Medium
+                                            fontWeight = if (pagerState.currentPage == idx) FontWeight.Bold else FontWeight.Medium
                                         )
                                     }
                                 )
                             }
                         }
 
-                        val bundle = currentBundle
-                        when (selectedTab) {
-                            0 -> EmployeeListScreen(
-                                profiles = profiles,
-                                selectedId = bundle?.id,
-                                onSelect = {
-                                    vm.selectBundle(it)
-                                    selectedTab = 1
-                                },
-                                onCreateNew = {
-                                    vm.createNewEmployee()
-                                    selectedTab = 1
-                                },
-                                onDuplicate = { vm.duplicateEmployee(it) },
-                                onDelete = { vm.deleteEmployee(it) },
-                                onExportJson = { exportLauncher.launch("RajTaxCalc_Backup_2026_27.json") },
-                                onImportJson = { importLauncher.launch(arrayOf("application/json", "*/*")) }
-                            )
-
-                            1 -> if (bundle != null) {
-                                MasterDataScreen(
-                                    master = bundle.master,
-                                    onUpdate = { m, regen -> vm.updateMaster(m, regen) },
-                                    onAutoFillAndGoToGa55a = { selectedTab = 2 }
-                                )
-                            } else EmptySelectionPrompt()
-
-                            2 -> if (bundle != null) {
-                                Ga55aScreen(
-                                    rows = bundle.rows,
-                                    headings = bundle.headings,
-                                    onUpdateRow = { vm.updateGa55aRow(it) },
-                                    onUpdateBillInfos = { vm.updateBillInfos(it) },
-                                    onUpdateHeadings = { vm.updateHeadings(it) }
-                                )
-                            } else EmptySelectionPrompt()
-
-                            3 -> if (bundle != null) {
-                                IncomeDeductionScreen(
-                                    inputs = bundle.deductions,
-                                    onUpdate = { vm.updateDeductions(it) }
-                                )
-                            } else EmptySelectionPrompt()
-
-                            4 -> if (bundle != null && taxResult != null) {
-                                TaxPreviewScreen(
-                                    bundle = bundle,
-                                    tax = taxResult!!,
-                                    onOpenCombinedPdf = {
-                                        val latestB = vm.currentBundle.value ?: bundle
-                                        val latestT = vm.taxResult.value ?: taxResult!!
-                                        ReportPrinter.openOrShareCombinedPdf(
-                                            this@MainActivity, latestB, latestT, share = false
-                                        )
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        ) { page ->
+                            val bundle = currentBundle
+                            when (page) {
+                                0 -> EmployeeListScreen(
+                                    profiles = profiles,
+                                    selectedId = bundle?.id,
+                                    onSelect = {
+                                        vm.selectBundle(it)
+                                        coroutineScope.launch { pagerState.animateScrollToPage(1) }
                                     },
-                                    onSaveCombinedPdf = {
-                                        val latestB = vm.currentBundle.value ?: bundle
-                                        val safeName = latestB.master.employeeName
-                                            .ifBlank { "Employee" }
-                                            .replace(Regex("[^A-Za-z0-9_]"), "_")
-                                        savePdfLauncher.launch("GA55A_Tax_${safeName}_${System.currentTimeMillis()}.pdf")
+                                    onCreateNew = {
+                                        vm.createNewEmployee()
+                                        coroutineScope.launch { pagerState.animateScrollToPage(1) }
                                     },
-                                    onShareCombinedPdf = {
-                                        val latestB = vm.currentBundle.value ?: bundle
-                                        val latestT = vm.taxResult.value ?: taxResult!!
-                                        ReportPrinter.openOrShareCombinedPdf(
-                                            this@MainActivity, latestB, latestT, share = true
-                                        )
-                                    },
-                                    onPrintGa55a = {
-                                        val latestB = vm.currentBundle.value ?: bundle
-                                        ReportPrinter.printGa55a(this@MainActivity, latestB)
-                                    },
-                                    onPrintTaxSheet = {
-                                        val latestB = vm.currentBundle.value ?: bundle
-                                        val latestT = vm.taxResult.value ?: taxResult!!
-                                        ReportPrinter.printTaxNewRegime(this@MainActivity, latestB, latestT)
-                                    }
+                                    onDuplicate = { vm.duplicateEmployee(it) },
+                                    onDelete = { vm.deleteEmployee(it) },
+                                    onExportJson = { exportLauncher.launch("RajTaxCalc_Backup_2026_27.json") },
+                                    onImportJson = { importLauncher.launch(arrayOf("application/json", "*/*")) }
                                 )
-                            } else EmptySelectionPrompt()
+
+                                1 -> if (bundle != null) {
+                                    MasterDataScreen(
+                                        master = bundle.master,
+                                        onUpdate = { m, regen -> vm.updateMaster(m, regen) },
+                                        onAutoFillAndGoToGa55a = {
+                                            coroutineScope.launch { pagerState.animateScrollToPage(2) }
+                                        }
+                                    )
+                                } else EmptySelectionPrompt()
+
+                                2 -> if (bundle != null) {
+                                    Ga55aScreen(
+                                        rows = bundle.rows,
+                                        headings = bundle.headings,
+                                        onUpdateRow = { vm.updateGa55aRow(it) },
+                                        onUpdateBillInfos = { vm.updateBillInfos(it) },
+                                        onUpdateHeadings = { vm.updateHeadings(it) }
+                                    )
+                                } else EmptySelectionPrompt()
+
+                                3 -> if (bundle != null) {
+                                    IncomeDeductionScreen(
+                                        inputs = bundle.deductions,
+                                        onUpdate = { vm.updateDeductions(it) }
+                                    )
+                                } else EmptySelectionPrompt()
+
+                                4 -> if (bundle != null && taxResult != null) {
+                                    TaxPreviewScreen(
+                                        bundle = bundle,
+                                        tax = taxResult!!,
+                                        onOpenCombinedPdf = {
+                                            val latestB = vm.currentBundle.value ?: bundle
+                                            val latestT = vm.taxResult.value ?: taxResult!!
+                                            ReportPrinter.openOrShareCombinedPdf(
+                                                this@MainActivity, latestB, latestT, share = false
+                                            )
+                                        },
+                                        onSaveCombinedPdf = {
+                                            val latestB = vm.currentBundle.value ?: bundle
+                                            val safeName = latestB.master.employeeName
+                                                .ifBlank { "Employee" }
+                                                .replace(Regex("[^A-Za-z0-9_]"), "_")
+                                            savePdfLauncher.launch("GA55A_Tax_${safeName}_${System.currentTimeMillis()}.pdf")
+                                        },
+                                        onShareCombinedPdf = {
+                                            val latestB = vm.currentBundle.value ?: bundle
+                                            val latestT = vm.taxResult.value ?: taxResult!!
+                                            ReportPrinter.openOrShareCombinedPdf(
+                                                this@MainActivity, latestB, latestT, share = true
+                                            )
+                                        },
+                                        onPrintGa55a = {
+                                            val latestB = vm.currentBundle.value ?: bundle
+                                            ReportPrinter.printGa55a(this@MainActivity, latestB)
+                                        },
+                                        onPrintTaxSheet = {
+                                            val latestB = vm.currentBundle.value ?: bundle
+                                            val latestT = vm.taxResult.value ?: taxResult!!
+                                            ReportPrinter.printTaxNewRegime(this@MainActivity, latestB, latestT)
+                                        }
+                                    )
+                                } else EmptySelectionPrompt()
+                            }
                         }
                     }
                 }
