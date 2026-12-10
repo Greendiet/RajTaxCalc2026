@@ -615,7 +615,7 @@ object IfmsGa55aPdfParser {
                     BillKind.BONUS -> 15
                     BillKind.SURRENDER_ARREAR -> 16
                     BillKind.SALARY_ARREAR -> 17
-                    BillKind.OTHER -> {
+                    BillKind.REGULAR, BillKind.OTHER -> {
                         if (!other1Used) {
                             other1Used = true
                             18
