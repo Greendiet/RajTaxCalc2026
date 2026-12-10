@@ -73,8 +73,7 @@
 
 ---
 
-## 👨‍💻 Developer & Credits
+## 👨‍💻 Developer
 - **Made by:** **Ranu Vaishnav** (`GPS Kanwarura`)
-- **Formula Reference:** Rajasthan Education Dept. Income Tax Excel Utility FY 2026-27 (CP Kurmi)
 
 > **अस्वीकरण (Disclaimer):** यह ऐप राजस्थान के शिक्षकों की सुविधा एवं गणना सहायता के लिए तैयार किया गया है। गणना में पूर्ण सावधानी रखी गई है, फिर भी किसी त्रुटि या विभिन्नता की स्थिति में आयकर विभाग एवं राज्य सरकार के नियम ही अंतिम एवं मान्य होंगे।
