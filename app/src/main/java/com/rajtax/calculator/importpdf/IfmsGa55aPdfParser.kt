@@ -917,7 +917,8 @@ object IfmsGa55aPdfParser {
             groupInsuranceAccidental = gisAmount,
             bonusReceived = finalRows[15].bonus > 0L || finalRows[15].grossSalary > 0L,
             hitkariNidhi = finalRows.any { it.hitkariNidhi > 0L },
-            incrementMonth = incrementMonth
+            incrementMonth = incrementMonth,
+            importedFromPdf = true
         )
 
         val missingMaster = buildList {

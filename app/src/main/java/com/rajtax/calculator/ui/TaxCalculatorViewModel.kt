@@ -90,7 +90,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
             TaxCalculationEngine.generateGa55aRows(bundle.master)
         }
         val normalized = bundle.copy(rows = rows)
-        currentFromIfmsPdf = false
+        currentFromIfmsPdf = bundle.master.importedFromPdf
         _currentBundle.value = normalized
         _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(rows, normalized.deductions)
     }
@@ -182,7 +182,8 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
         val oldGross = current.rows.sumOf { it.grossSalary }
         if (oldGross <= 0L) return null
         val newRows = TaxCalculationEngine.generateGa55aRows(newMaster, current.rows)
-        val diff = buildAutoFillDiff(current.rows, newRows, currentFromIfmsPdf)
+        val fromPdf = newMaster.importedFromPdf || currentFromIfmsPdf
+        val diff = buildAutoFillDiff(current.rows, newRows, fromPdf)
         return if (diff.hasChanges) diff else null
     }
 
@@ -198,10 +199,13 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
             netText = "₹${fmt(diff.newNet)}",
             warnings = diff.rowDiffs.map { "${it.rowLabel}: ${it.changes.joinToString(", ")}" },
             infoNotes = if (diff.sourceFromIfmsPdf) {
-                listOf("पहले IFMS PDF से भरा गया डेटा नए Auto-Fill से अपडेट किया गया है — कृपया मिलान कर लें।")
+                listOf(
+                    "PDF वाली GPF / GPF 2004 राशि Auto-Fill में भी यथावत सुरक्षित रखी गई है।",
+                    "पहले IFMS PDF से भरा गया अन्य डेटा नए Auto-Fill से अपडेट किया गया है — कृपया मिलान कर लें।"
+                )
             } else emptyList()
         )
-        currentFromIfmsPdf = false
+        currentFromIfmsPdf = newMaster.importedFromPdf
     }
 
     fun applyIfmsImport(result: IfmsImportResult, asNewEmployee: Boolean) {

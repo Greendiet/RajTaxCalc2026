@@ -385,6 +385,34 @@ fun AutoFillDiffConfirmDialog(
                         }
                     }
 
+                    if (diff.sourceFromIfmsPdf) {
+                        Surface(
+                            color = Color(0xFFECFDF5),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Color(0xFF86EFAC)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = null,
+                                    tint = Color(0xFF047857),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "GPF / GPF 2004 सुरक्षित: PDF वाली GPF राशि Auto-Fill में भी नहीं बदलेगी।",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF065F46)
+                                )
+                            }
+                        }
+                    }
+
                     Text(
                         text = "बदलने वाली पंक्तियाँ (${diff.rowDiffs.size}):",
                         fontWeight = FontWeight.Bold,
