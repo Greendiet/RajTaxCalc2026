@@ -1,32 +1,44 @@
 package com.rajtax.calculator.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,8 +48,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.rajtax.calculator.data.EmployeeProfileBundle
 import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.engine.TaxCalculationEngine
@@ -65,11 +81,15 @@ fun EmployeeListScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onCreateNew,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(16.dp),
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("नया कार्मिक (New)") }
+                text = { Text("नया कार्मिक (New)", fontWeight = FontWeight.Bold) }
             )
         }
     ) { padding ->
@@ -77,25 +97,29 @@ fun EmployeeListScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(12.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onExportJson,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(vertical = 10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.FileUpload, contentDescription = null)
-                    Text(" Backup JSON", modifier = Modifier.padding(start = 4.dp))
+                    Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(" Backup JSON", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onImportJson,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(vertical = 10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.FileDownload, contentDescription = null)
-                    Text(" Restore JSON", modifier = Modifier.padding(start = 4.dp))
+                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(" Restore JSON", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -104,59 +128,144 @@ fun EmployeeListScreen(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                label = { Text("नाम या PAN से खोजें (Search)") },
+                placeholder = { Text("नाम या PAN से खोजें (Search)...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (search.isNotEmpty()) {
+                        IconButton(onClick = { search = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear")
+                        }
+                    }
+                },
                 singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    unfocusedBorderColor = Color(0xFFE2E8F0)
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 84.dp)
+            ) {
                 items(filtered, key = { it.id }) { bundle ->
                     val tax = remember(bundle) {
                         TaxCalculationEngine.calculateTaxNewRegime(bundle.rows, bundle.deductions)
                     }
                     val isSelected = bundle.id == selectedId
+                    val name = bundle.master.employeeName.ifBlank { "Unnamed Employee" }
+                    val initials = name.split(" ")
+                        .filter { it.isNotBlank() }
+                        .take(2)
+                        .joinToString("") { it.first().uppercaseChar().toString() }
+                        .ifBlank { "EM" }
+
                     Card(
+                        shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            }
+                            containerColor = if (isSelected) Color(0xFFF0F5FF) else Color.White
                         ),
+                        border = BorderStroke(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) MaterialTheme.colorScheme.secondary else Color(0xFFE2E8F0)
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 4.dp else 2.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onSelect(bundle) }
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = bundle.master.employeeName.ifBlank { "Unnamed Employee" },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "${bundle.master.employeePost} (${bundle.master.payLevel}) • PAN: ${bundle.master.pan}",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text(
-                                    text = "Gross: ₹${IndianFormat.format(tax.row2GrossSalary)} | Tax Liability: ₹${IndianFormat.format(tax.row31TotalTaxLiability)} | Net Payable: ₹${IndianFormat.format(tax.payableOrRefundable)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.linearGradient(
+                                                colors = if (isSelected) {
+                                                    listOf(Color(0xFF0F2D6B), Color(0xFF2563EB))
+                                                } else {
+                                                    listOf(Color(0xFF475569), Color(0xFF64748B))
+                                                }
+                                            )
+                                        )
+                                ) {
+                                    Text(
+                                        text = initials,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F172A)
+                                    )
+                                    Text(
+                                        text = "${bundle.master.employeePost} (${bundle.master.payLevel}) • PAN: ${bundle.master.pan}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFF475569)
+                                    )
+                                }
+
+                                IconButton(onClick = { onDuplicate(bundle) }) {
+                                    Icon(
+                                        Icons.Default.ContentCopy,
+                                        contentDescription = "Duplicate",
+                                        tint = Color(0xFF475569)
+                                    )
+                                }
+                                IconButton(onClick = { pendingDelete = bundle }) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Delete",
+                                        tint = Color(0xFFDC2626)
+                                    )
+                                }
                             }
-                            IconButton(onClick = { onDuplicate(bundle) }) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate")
-                            }
-                            IconButton(onClick = { pendingDelete = bundle }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete")
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                MetricChip(
+                                    label = "Gross",
+                                    value = "₹${IndianFormat.format(tax.row2GrossSalary)}",
+                                    bg = Color(0xFFECFDF5),
+                                    fg = Color(0xFF047857),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                MetricChip(
+                                    label = "Tax",
+                                    value = "₹${IndianFormat.format(tax.row31TotalTaxLiability)}",
+                                    bg = Color(0xFFEFF6FF),
+                                    fg = Color(0xFF1D4ED8),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                MetricChip(
+                                    label = "Payable",
+                                    value = "₹${IndianFormat.format(tax.payableOrRefundable)}",
+                                    bg = Color(0xFFFEF2F2),
+                                    fg = Color(0xFFC00000),
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
@@ -174,11 +283,34 @@ fun EmployeeListScreen(
                 TextButton(onClick = {
                     onDelete(target)
                     pendingDelete = null
-                }) { Text("Delete") }
+                }) { Text("Delete", color = Color(0xFFC00000)) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun MetricChip(
+    label: String,
+    value: String,
+    bg: Color,
+    fg: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(10.dp),
+        modifier = modifier
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
+        ) {
+            Text(text = label, fontSize = 10.sp, color = fg.copy(alpha = 0.8f), fontWeight = FontWeight.Medium)
+            Text(text = value, fontSize = 11.5.sp, color = fg, fontWeight = FontWeight.Bold)
+        }
     }
 }

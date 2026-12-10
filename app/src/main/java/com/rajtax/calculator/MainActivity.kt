@@ -7,28 +7,40 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,7 +52,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,8 +74,9 @@ import com.rajtax.calculator.ui.screens.WelcomeCreatorDialog
 import com.rajtax.calculator.ui.theme.RajTaxTheme
 import kotlinx.coroutines.launch
 
+private data class NavTabItem(val title: String, val icon: ImageVector)
+
 class MainActivity : ComponentActivity() {
-    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -70,8 +86,17 @@ class MainActivity : ComponentActivity() {
                 val profiles by vm.profiles.collectAsState()
                 val currentBundle by vm.currentBundle.collectAsState()
                 val taxResult by vm.taxResult.collectAsState()
-                val tabs = listOf("Employees", "Master", "GA55A", "Deductions", "Tax & Print")
+
+                val tabs = listOf(
+                    NavTabItem("Employees", Icons.Default.People),
+                    NavTabItem("Master", Icons.Default.Badge),
+                    NavTabItem("GA55A", Icons.Default.TableChart),
+                    NavTabItem("Deductions", Icons.Default.AccountBalanceWallet),
+                    NavTabItem("Tax & Print", Icons.Default.PictureAsPdf)
+                )
+
                 val pagerState = rememberPagerState(pageCount = { tabs.size })
+                val tabScrollState = rememberScrollState()
                 val coroutineScope = rememberCoroutineScope()
                 val tabHistory = remember { mutableStateListOf(0) }
                 var popInProgress by remember { mutableStateOf(false) }
@@ -84,6 +109,8 @@ class MainActivity : ComponentActivity() {
                     } else if (tabHistory.lastOrNull() != page) {
                         tabHistory.add(page)
                     }
+                    // Smoothly keep active pill tab visible
+                    tabScrollState.animateScrollTo((page * 170).coerceAtLeast(0))
                 }
 
                 BackHandler(enabled = pagerState.currentPage != 0 || tabHistory.size > 1) {
@@ -149,187 +176,273 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
                     topBar = {
-                        TopAppBar(
-                            title = {
-                                Column {
-                                    Text(
-                                        "आयकर गणना प्रपत्र 2026-27",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(Color(0xFF0B1E4B), Color(0xFF1E3A8A), Color(0xFF2563EB))
                                     )
-                                    currentBundle?.let {
-                                        Text(
-                                            it.master.employeeName.ifBlank { "New Employee" },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = Color.White.copy(alpha = 0.85f)
+                                )
+                                .statusBarsPadding()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "आयकर गणना प्रपत्र 2026-27",
+                                        color = Color.White,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    currentBundle?.let { b ->
+                                        Surface(
+                                            color = Color.White.copy(alpha = 0.16f),
+                                            shape = RoundedCornerShape(50),
+                                            modifier = Modifier.padding(top = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = "${b.master.employeeName.ifBlank { "New Employee" }} • ${b.master.payLevel}",
+                                                color = Color.White,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.16f),
+                                    shape = CircleShape
+                                ) {
+                                    IconButton(
+                                        onClick = { showWelcomeDialog = true },
+                                        modifier = Modifier.size(38.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Info,
+                                            contentDescription = "About Creator",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
-                            },
-                            actions = {
-                                IconButton(onClick = { showWelcomeDialog = true }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Info,
-                                        contentDescription = "About Creator",
-                                        tint = Color.White
-                                    )
+                            }
+
+                            // Modern Pill Tab Bar
+                            Surface(
+                                color = Color.White,
+                                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(tabScrollState)
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    tabs.forEachIndexed { idx, item ->
+                                        val selected = pagerState.currentPage == idx
+                                        val bg by animateColorAsState(
+                                            targetValue = if (selected) Color(0xFF0F2D6B) else Color(0xFFF1F5FB),
+                                            label = "tabBg"
+                                        )
+                                        val fg by animateColorAsState(
+                                            targetValue = if (selected) Color.White else Color(0xFF475569),
+                                            label = "tabFg"
+                                        )
+                                        Surface(
+                                            color = bg,
+                                            shape = RoundedCornerShape(50),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .clickable {
+                                                    coroutineScope.launch {
+                                                        pagerState.animateScrollToPage(idx)
+                                                    }
+                                                }
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = item.icon,
+                                                    contentDescription = null,
+                                                    tint = fg,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = item.title,
+                                                    color = fg,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                titleContentColor = Color.White
-                            )
-                        )
+                            }
+                        }
                     },
                     bottomBar = {
                         val t = taxResult
                         if (t != null && pagerState.currentPage in 1..3) {
                             Surface(
-                                shadowElevation = 8.dp,
-                                color = Color.White
+                                shadowElevation = 10.dp,
+                                color = Color.White,
+                                border = BorderStroke(0.5.dp, Color(0xFFE2E8F0)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        coroutineScope.launch { pagerState.animateScrollToPage(4) }
+                                    }
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "Gross: ₹${IndianFormat.format(t.row2GrossSalary)}",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF0F2D6B)
-                                    )
-                                    Text(
-                                        text = "Tax: ₹${IndianFormat.format(t.row31TotalTaxLiability)}",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF1D4ED8)
-                                    )
-                                    Text(
-                                        text = "Payable: ₹${IndianFormat.format(t.payableOrRefundable)}",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFFC00000)
-                                    )
+                                    Column {
+                                        Text("Gross", fontSize = 10.sp, color = Color(0xFF64748B))
+                                        Text(
+                                            "₹${IndianFormat.format(t.row2GrossSalary)}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF0F2D6B)
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("Tax Liability", fontSize = 10.sp, color = Color(0xFF64748B))
+                                        Text(
+                                            "₹${IndianFormat.format(t.row31TotalTaxLiability)}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF1D4ED8)
+                                        )
+                                    }
+                                    Surface(
+                                        color = Color(0xFFFEF2F2),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, Color(0xFFFECACA))
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.End,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        ) {
+                                            Text("Payable • PDF →", fontSize = 9.5.sp, color = Color(0xFFC00000))
+                                            Text(
+                                                "₹${IndianFormat.format(t.payableOrRefundable)}",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFFC00000)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 ) { padding ->
-                    Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-                        ScrollableTabRow(
-                            selectedTabIndex = pagerState.currentPage,
-                            edgePadding = 8.dp,
-                            containerColor = Color.White
-                        ) {
-                            tabs.forEachIndexed { idx, title ->
-                                Tab(
-                                    selected = pagerState.currentPage == idx,
-                                    onClick = {
-                                        coroutineScope.launch {
-                                            pagerState.animateScrollToPage(idx)
-                                        }
-                                    },
-                                    text = {
-                                        Text(
-                                            title,
-                                            fontWeight = if (pagerState.currentPage == idx) FontWeight.Bold else FontWeight.Medium
-                                        )
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                    ) { page ->
+                        val bundle = currentBundle
+                        when (page) {
+                            0 -> EmployeeListScreen(
+                                profiles = profiles,
+                                selectedId = bundle?.id,
+                                onSelect = {
+                                    vm.selectBundle(it)
+                                    coroutineScope.launch { pagerState.animateScrollToPage(1) }
+                                },
+                                onCreateNew = {
+                                    vm.createNewEmployee()
+                                    coroutineScope.launch { pagerState.animateScrollToPage(1) }
+                                },
+                                onDuplicate = { vm.duplicateEmployee(it) },
+                                onDelete = { vm.deleteEmployee(it) },
+                                onExportJson = { exportLauncher.launch("RajTaxCalc_Backup_2026_27.json") },
+                                onImportJson = { importLauncher.launch(arrayOf("application/json", "*/*")) }
+                            )
+
+                            1 -> if (bundle != null) {
+                                MasterDataScreen(
+                                    master = bundle.master,
+                                    onUpdate = { m, regen -> vm.updateMaster(m, regen) },
+                                    onAutoFillAndGoToGa55a = {
+                                        coroutineScope.launch { pagerState.animateScrollToPage(2) }
                                     }
                                 )
-                            }
-                        }
+                            } else EmptySelectionPrompt()
 
-                        HorizontalPager(
-                            state = pagerState,
-                            modifier = Modifier.weight(1f).fillMaxWidth()
-                        ) { page ->
-                            val bundle = currentBundle
-                            when (page) {
-                                0 -> EmployeeListScreen(
-                                    profiles = profiles,
-                                    selectedId = bundle?.id,
-                                    onSelect = {
-                                        vm.selectBundle(it)
-                                        coroutineScope.launch { pagerState.animateScrollToPage(1) }
-                                    },
-                                    onCreateNew = {
-                                        vm.createNewEmployee()
-                                        coroutineScope.launch { pagerState.animateScrollToPage(1) }
-                                    },
-                                    onDuplicate = { vm.duplicateEmployee(it) },
-                                    onDelete = { vm.deleteEmployee(it) },
-                                    onExportJson = { exportLauncher.launch("RajTaxCalc_Backup_2026_27.json") },
-                                    onImportJson = { importLauncher.launch(arrayOf("application/json", "*/*")) }
+                            2 -> if (bundle != null) {
+                                Ga55aScreen(
+                                    rows = bundle.rows,
+                                    headings = bundle.headings,
+                                    onUpdateRow = { vm.updateGa55aRow(it) },
+                                    onUpdateBillInfos = { vm.updateBillInfos(it) },
+                                    onUpdateHeadings = { vm.updateHeadings(it) }
                                 )
+                            } else EmptySelectionPrompt()
 
-                                1 -> if (bundle != null) {
-                                    MasterDataScreen(
-                                        master = bundle.master,
-                                        onUpdate = { m, regen -> vm.updateMaster(m, regen) },
-                                        onAutoFillAndGoToGa55a = {
-                                            coroutineScope.launch { pagerState.animateScrollToPage(2) }
-                                        }
-                                    )
-                                } else EmptySelectionPrompt()
+                            3 -> if (bundle != null) {
+                                IncomeDeductionScreen(
+                                    inputs = bundle.deductions,
+                                    onUpdate = { vm.updateDeductions(it) }
+                                )
+                            } else EmptySelectionPrompt()
 
-                                2 -> if (bundle != null) {
-                                    Ga55aScreen(
-                                        rows = bundle.rows,
-                                        headings = bundle.headings,
-                                        onUpdateRow = { vm.updateGa55aRow(it) },
-                                        onUpdateBillInfos = { vm.updateBillInfos(it) },
-                                        onUpdateHeadings = { vm.updateHeadings(it) }
-                                    )
-                                } else EmptySelectionPrompt()
-
-                                3 -> if (bundle != null) {
-                                    IncomeDeductionScreen(
-                                        inputs = bundle.deductions,
-                                        onUpdate = { vm.updateDeductions(it) }
-                                    )
-                                } else EmptySelectionPrompt()
-
-                                4 -> if (bundle != null && taxResult != null) {
-                                    TaxPreviewScreen(
-                                        bundle = bundle,
-                                        tax = taxResult!!,
-                                        onOpenCombinedPdf = {
-                                            val latestB = vm.currentBundle.value ?: bundle
-                                            val latestT = vm.taxResult.value ?: taxResult!!
-                                            ReportPrinter.openOrShareCombinedPdf(
-                                                this@MainActivity, latestB, latestT, share = false
-                                            )
-                                        },
-                                        onSaveCombinedPdf = {
-                                            val latestB = vm.currentBundle.value ?: bundle
-                                            val safeName = latestB.master.employeeName
-                                                .ifBlank { "Employee" }
-                                                .replace(Regex("[^A-Za-z0-9_]"), "_")
-                                            savePdfLauncher.launch("GA55A_Tax_${safeName}_${System.currentTimeMillis()}.pdf")
-                                        },
-                                        onShareCombinedPdf = {
-                                            val latestB = vm.currentBundle.value ?: bundle
-                                            val latestT = vm.taxResult.value ?: taxResult!!
-                                            ReportPrinter.openOrShareCombinedPdf(
-                                                this@MainActivity, latestB, latestT, share = true
-                                            )
-                                        },
-                                        onPrintGa55a = {
-                                            val latestB = vm.currentBundle.value ?: bundle
-                                            ReportPrinter.printGa55a(this@MainActivity, latestB)
-                                        },
-                                        onPrintTaxSheet = {
-                                            val latestB = vm.currentBundle.value ?: bundle
-                                            val latestT = vm.taxResult.value ?: taxResult!!
-                                            ReportPrinter.printTaxNewRegime(this@MainActivity, latestB, latestT)
-                                        }
-                                    )
-                                } else EmptySelectionPrompt()
-                            }
+                            4 -> if (bundle != null && taxResult != null) {
+                                TaxPreviewScreen(
+                                    bundle = bundle,
+                                    tax = taxResult!!,
+                                    onOpenCombinedPdf = {
+                                        val latestB = vm.currentBundle.value ?: bundle
+                                        val latestT = vm.taxResult.value ?: taxResult!!
+                                        ReportPrinter.openOrShareCombinedPdf(
+                                            this@MainActivity, latestB, latestT, share = false
+                                        )
+                                    },
+                                    onSaveCombinedPdf = {
+                                        val latestB = vm.currentBundle.value ?: bundle
+                                        val safeName = latestB.master.employeeName
+                                            .ifBlank { "Employee" }
+                                            .replace(Regex("[^A-Za-z0-9_]"), "_")
+                                        savePdfLauncher.launch("GA55A_Tax_${safeName}_${System.currentTimeMillis()}.pdf")
+                                    },
+                                    onShareCombinedPdf = {
+                                        val latestB = vm.currentBundle.value ?: bundle
+                                        val latestT = vm.taxResult.value ?: taxResult!!
+                                        ReportPrinter.openOrShareCombinedPdf(
+                                            this@MainActivity, latestB, latestT, share = true
+                                        )
+                                    },
+                                    onPrintGa55a = {
+                                        val latestB = vm.currentBundle.value ?: bundle
+                                        ReportPrinter.printGa55a(this@MainActivity, latestB)
+                                    },
+                                    onPrintTaxSheet = {
+                                        val latestB = vm.currentBundle.value ?: bundle
+                                        val latestT = vm.taxResult.value ?: taxResult!!
+                                        ReportPrinter.printTaxNewRegime(this@MainActivity, latestB, latestT)
+                                    }
+                                )
+                            } else EmptySelectionPrompt()
                         }
                     }
                 }

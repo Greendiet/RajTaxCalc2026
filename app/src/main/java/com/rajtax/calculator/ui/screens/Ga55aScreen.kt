@@ -1,5 +1,6 @@
 package com.rajtax.calculator.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,24 +8,35 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -62,47 +75,85 @@ fun Ga55aScreen(
 
     val horizScroll = rememberScrollState()
 
-    Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+    Column(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            OutlinedButton(
-                onClick = { showBulkTdsDialog = true },
-                modifier = Modifier.weight(1f)
-            ) { Text("12 माह TDS सेट करें", fontSize = 11.5.sp) }
-            OutlinedButton(
-                onClick = { showBulkGpfDialog = true },
-                modifier = Modifier.weight(1f)
-            ) { Text("12 माह GPF/2004", fontSize = 11.5.sp) }
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            OutlinedButton(
-                onClick = { showQuickBillDialog = true },
-                modifier = Modifier.weight(1f)
-            ) { Text("Bill / TV No-Date भरें", fontSize = 11.5.sp) }
-            OutlinedButton(
-                onClick = { showHeadingsDialog = true },
-                modifier = Modifier.weight(1f)
-            ) { Text("Other शीर्षक बदलें", fontSize = 11.5.sp) }
+            Column(modifier = Modifier.padding(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { showBulkTdsDialog = true },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Payments, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(" 12 माह TDS", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    FilledTonalButton(
+                        onClick = { showBulkGpfDialog = true },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Savings, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(" 12 माह GPF/2004", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { showQuickBillDialog = true },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(" Bill / TV No-Date", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    FilledTonalButton(
+                        onClick = { showHeadingsDialog = true },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.EditNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(" Other शीर्षक", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
         Text(
-            text = "किसी भी पंक्ति (Row) पर टैप करके डेटा एडिट करें • दाएँ-बाएँ स्क्रॉल करें",
+            text = "किसी भी पंक्ति (Row) पर टैप करके एडिट करें • ऊपर-नीचे व दाएँ-बाएँ स्क्रॉल करें",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.padding(vertical = 4.dp)
+            color = Color(0xFF475569),
+            modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp)
         )
 
-        Column(
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+            color = Color.White,
             modifier = Modifier
                 .weight(1f)
-                .horizontalScroll(horizScroll)
-                .verticalScroll(rememberScrollState())
+                .clip(RoundedCornerShape(14.dp))
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .horizontalScroll(horizScroll)
+                    .verticalScroll(rememberScrollState())
+            ) {
             // Table Header
             Row(modifier = Modifier.background(Color(0xFFE3ECFA))) {
                 HeaderCell("Month", 114.dp)
@@ -205,6 +256,7 @@ fun Ga55aScreen(
                 DataCell(fmt(rows.sumOf { it.totalDeduction }), 96.dp, bold = true)
                 DataCell(fmt(rows.sumOf { it.netPayment }), 100.dp, bold = true, color = Color(0xFFC00000))
                 DataCell("", 136.dp)
+            }
             }
         }
     }
