@@ -29,6 +29,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Badge
@@ -95,6 +96,7 @@ class MainActivity : ComponentActivity() {
                 val profiles by vm.profiles.collectAsState()
                 val currentBundle by vm.currentBundle.collectAsState()
                 val taxResult by vm.taxResult.collectAsState()
+                val importSummaryNote by vm.lastImportSummaryNote.collectAsState()
 
                 val tabs = listOf(
                     NavTabItem("Employees", Icons.Default.People),
@@ -439,6 +441,8 @@ class MainActivity : ComponentActivity() {
                                 Ga55aScreen(
                                     rows = bundle.rows,
                                     headings = bundle.headings,
+                                    importSummaryNote = importSummaryNote,
+                                    onDismissImportNote = { vm.dismissImportSummaryNote() },
                                     onUpdateRow = { vm.updateGa55aRow(it) },
                                     onUpdateBillInfos = { vm.updateBillInfos(it) },
                                     onUpdateHeadings = { vm.updateHeadings(it) }
@@ -513,11 +517,14 @@ class MainActivity : ComponentActivity() {
 
                 pendingIfmsImport?.let { res ->
                     val m = res.bundle.master
+                    val summaryText = res.buildSummaryBannerText()
                     AlertDialog(
                         onDismissRequest = { pendingIfmsImport = null },
-                        title = { Text("IFMS GA55A डेटा मिला ✅") },
+                        title = {
+                            Text(if (res.hasAnyWarning) "IFMS डेटा मिला (जाँच आवश्यक ⚠️)" else "IFMS GA55A डेटा मिला ✅")
+                        },
                         text = {
-                            Column {
+                            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                                 Text("कार्मिक: ${m.employeeName.ifBlank { "-" }} (${m.payLevel})", fontWeight = FontWeight.Bold)
                                 Text("कार्यालय: ${m.officeName.ifBlank { "-" }}", fontSize = 12.5.sp)
                                 Text("पद: ${m.employeePost.ifBlank { "-" }} | GPF: ${m.gpfNumber.ifBlank { "-" }}", fontSize = 12.5.sp)
@@ -526,12 +533,18 @@ class MainActivity : ComponentActivity() {
                                 Text("कुल Gross: ₹${IndianFormat.format(res.matchedTotalGross)}", color = Color(0xFF047857), fontWeight = FontWeight.Bold)
                                 Text("कुल Deductions: ₹${IndianFormat.format(res.matchedTotalDeduction)}", color = Color(0xFF1D4ED8), fontWeight = FontWeight.Bold)
                                 Text("कुल Net Payment: ₹${IndianFormat.format(res.matchedTotalNet)}", color = Color(0xFFC00000), fontWeight = FontWeight.Bold)
-                                if (res.customDeductionNotes.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Surface(
+                                    color = if (res.hasAnyWarning) Color(0xFFFFF7ED) else Color(0xFFF0FDF4),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, if (res.hasAnyWarning) Color(0xFFFDBA74) else Color(0xFF86EFAC))
+                                ) {
                                     Text(
-                                        "Other Deduction में जोड़ा गया: ${res.customDeductionNotes.joinToString(", ")}",
+                                        text = summaryText,
                                         fontSize = 11.5.sp,
-                                        color = Color(0xFF475569)
+                                        lineHeight = 16.sp,
+                                        color = Color(0xFF1E293B),
+                                        modifier = Modifier.padding(10.dp)
                                     )
                                 }
                             }

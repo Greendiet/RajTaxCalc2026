@@ -16,6 +16,7 @@ class IfmsPdfParserTest {
             Employee Name : Raju Jat Employee ID : RJBW202308069230
             Designation : Teacher (Teacher) Pay Scale : L10
             GPF Number : GPF0850939 Account No : PAN :
+            Total Allowances: 714,792.00 Total Deductions: 91,725.00 Total Net Amount : 623,067.00
         """.trimIndent()
 
         // Simulate exact Page 1 + Page 2 column X/Y tokens from the uploaded IFMS 3.0 GA55A PDF
@@ -164,5 +165,9 @@ class IfmsPdfParserTest {
         assertEquals(2784L, res.bundle.rows[12].gpf)
         assertEquals("", res.bundle.rows[9].billInfo) // Dec -202612 -> empty
         assertEquals("508251420-30/03/26 / TV:126570-08/04/26", res.bundle.rows[0].billInfo)
+        assertEquals(714792L, res.pdfSummaryGross)
+        assertEquals(91725L, res.pdfSummaryDeduction)
+        assertEquals(false, res.hasAnyWarning)
+        assertEquals(true, res.buildSummaryBannerText().contains("100% मैच हुआ"))
     }
 }

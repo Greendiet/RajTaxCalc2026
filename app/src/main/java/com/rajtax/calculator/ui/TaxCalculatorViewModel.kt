@@ -43,6 +43,13 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
     private val _taxResult = MutableStateFlow<TaxComputationResult?>(null)
     val taxResult: StateFlow<TaxComputationResult?> = _taxResult.asStateFlow()
 
+    private val _lastImportSummaryNote = MutableStateFlow<String?>(null)
+    val lastImportSummaryNote: StateFlow<String?> = _lastImportSummaryNote.asStateFlow()
+
+    fun dismissImportSummaryNote() {
+        _lastImportSummaryNote.value = null
+    }
+
     init {
         viewModelScope.launch {
             val existing = dao.getAllOnce()
@@ -163,6 +170,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun applyIfmsImport(result: IfmsImportResult, asNewEmployee: Boolean) {
+        _lastImportSummaryNote.value = result.buildSummaryBannerText()
         if (asNewEmployee || _currentBundle.value == null) {
             val fresh = result.bundle.copy(id = 0L, updatedAt = System.currentTimeMillis())
             viewModelScope.launch {

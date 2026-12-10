@@ -3,6 +3,7 @@ package com.rajtax.calculator.importpdf
 import android.content.Context
 import android.net.Uri
 import com.rajtax.calculator.data.EmployeeProfileBundle
+import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.model.Ga55aHeadings
 import com.rajtax.calculator.model.Ga55aRow
 import com.rajtax.calculator.model.IncomeDeductionInputs
@@ -21,8 +22,56 @@ data class IfmsImportResult(
     val matchedTotalGross: Long,
     val matchedTotalDeduction: Long,
     val matchedTotalNet: Long,
+    val pdfSummaryGross: Long? = null,
+    val pdfSummaryDeduction: Long? = null,
+    val pdfSummaryNet: Long? = null,
+    val rowWarnings: List<String> = emptyList(),
+    val infoNotes: List<String> = emptyList(),
+    val missingMasterFields: List<String> = emptyList(),
     val customDeductionNotes: List<String> = emptyList()
-)
+) {
+    val hasAnyWarning: Boolean
+        get() = rowWarnings.isNotEmpty() ||
+            (pdfSummaryGross != null && pdfSummaryGross != matchedTotalGross) ||
+            (pdfSummaryDeduction != null && pdfSummaryDeduction != matchedTotalDeduction)
+
+    fun buildSummaryBannerText(): String {
+        val sb = StringBuilder()
+        if (pdfSummaryGross != null || pdfSummaryDeduction != null) {
+            val gMatch = pdfSummaryGross == null || pdfSummaryGross == matchedTotalGross
+            val dMatch = pdfSummaryDeduction == null || pdfSummaryDeduction == matchedTotalDeduction
+            if (gMatch && dMatch) {
+                sb.appendLine("✅ PDF कुल टोटल 100% मैच हुआ (Gross: ₹${IndianFormat.format(matchedTotalGross)}, Ded: ₹${IndianFormat.format(matchedTotalDeduction)}, Net: ₹${IndianFormat.format(matchedTotalNet)})")
+            } else {
+                sb.appendLine("⚠️ PDF के कुल योग से हल्का अंतर मिला — कृपया नीचे जाँचें:")
+                pdfSummaryGross?.let {
+                    if (it != matchedTotalGross) {
+                        sb.appendLine("• Gross: PDF ₹${IndianFormat.format(it)} ≠ App ₹${IndianFormat.format(matchedTotalGross)}")
+                    }
+                }
+                pdfSummaryDeduction?.let {
+                    if (it != matchedTotalDeduction) {
+                        sb.appendLine("• Deduction: PDF ₹${IndianFormat.format(it)} ≠ App ₹${IndianFormat.format(matchedTotalDeduction)}")
+                    }
+                }
+            }
+        }
+        if (rowWarnings.isNotEmpty()) {
+            sb.appendLine("⚠️ इन महीनों की एक बार जाँच करें:")
+            rowWarnings.forEach { sb.appendLine("• $it") }
+        }
+        if (infoNotes.isNotEmpty()) {
+            infoNotes.forEach { sb.appendLine("ℹ️ $it") }
+        }
+        if (customDeductionNotes.isNotEmpty()) {
+            sb.appendLine("📝 Other Deduction में जोड़ा गया: ${customDeductionNotes.joinToString(", ")}")
+        }
+        if (missingMasterFields.isNotEmpty()) {
+            sb.appendLine("📌 Master टैब में भरें (PDF में खाली थे): ${missingMasterFields.joinToString(", ")}")
+        }
+        return sb.toString().trim()
+    }
+}
 
 data class PdfWordToken(
     val pageIndex: Int,
@@ -91,7 +140,6 @@ object IfmsGa55aPdfParser {
                         }
 
                         override fun processTextPosition(text: TextPosition) {
-                            // Ignore diagonal watermark ("RAJ IFMS 3.0") by filtering rotated glyphs
                             val tm = text.textMatrix
                             val isRotated = tm != null && (abs(tm.shearX) > 0.1f || abs(tm.shearY) > 0.1f)
                             if (!isRotated && text.unicode.isNotBlank()) {
@@ -114,48 +162,71 @@ object IfmsGa55aPdfParser {
         return parsePositionedPages(tokensByPage, pageWidths, rawText, baseBundle)
     }
 
+    /**
+     * Groups raw glyphs stably by Y-line clusters first, then sorts by X within each line
+     * and splits into clean word tokens using real space width.
+     */
     private fun groupGlyphsToWords(pageIndex: Int, glyphs: List<TextPosition>): List<PdfWordToken> {
         if (glyphs.isEmpty()) return emptyList()
-        val sorted = glyphs.sortedWith(compareBy<TextPosition> { (it.yDirAdj / 2f).roundToInt() }.thenBy { it.xDirAdj })
-        val words = mutableListOf<PdfWordToken>()
-        var curText = StringBuilder()
-        var curStartX = 0f
-        var curEndX = 0f
-        var curY = 0f
-        var active = false
+        val yOrdered = glyphs.filter { it.unicode.isNotBlank() }.sortedBy { it.yDirAdj }
+        if (yOrdered.isEmpty()) return emptyList()
 
-        for (g in sorted) {
-            val ch = g.unicode
-            if (ch.isBlank()) continue
-            val gx = g.xDirAdj
-            val gy = g.yDirAdj
-            val gw = g.widthDirAdj.coerceAtLeast(1f)
-            val spaceGap = maxOf(g.widthOfSpace * 0.55f, 3.2f)
-
-            if (!active) {
-                active = true
-                curText = StringBuilder(ch)
-                curStartX = gx
-                curEndX = gx + gw
-                curY = gy
-            } else if (abs(gy - curY) <= 2.6f && (gx - curEndX) <= spaceGap && (gx - curEndX) >= -2f) {
-                curText.append(ch)
-                curEndX = maxOf(curEndX, gx + gw)
+        val lines = mutableListOf<MutableList<TextPosition>>()
+        var lineAnchorY = yOrdered[0].yDirAdj
+        var curLine = mutableListOf<TextPosition>()
+        for (g in yOrdered) {
+            if (abs(g.yDirAdj - lineAnchorY) <= 2.4f) {
+                curLine.add(g)
             } else {
+                lines.add(curLine)
+                curLine = mutableListOf(g)
+                lineAnchorY = g.yDirAdj
+            }
+        }
+        if (curLine.isNotEmpty()) lines.add(curLine)
+
+        val words = mutableListOf<PdfWordToken>()
+        for (line in lines) {
+            val xOrdered = line.sortedBy { it.xDirAdj }
+            var curText = StringBuilder()
+            var curStartX = 0f
+            var curEndX = 0f
+            var curY = 0f
+            var active = false
+
+            for (g in xOrdered) {
+                val ch = g.unicode
+                val gx = g.xDirAdj
+                val gy = g.yDirAdj
+                val gw = g.widthDirAdj.coerceAtLeast(1f)
+                val estSpace = if (g.widthOfSpace > 0.5f) g.widthOfSpace else (g.fontSizeInPt.coerceAtLeast(6f) * 0.25f)
+                val splitGap = maxOf(estSpace * 0.45f, 1.8f)
+
+                if (!active) {
+                    active = true
+                    curText = StringBuilder(ch)
+                    curStartX = gx
+                    curEndX = gx + gw
+                    curY = gy
+                } else if ((gx - curEndX) <= splitGap && (gx - curEndX) >= -2.5f) {
+                    curText.append(ch)
+                    curEndX = maxOf(curEndX, gx + gw)
+                } else {
+                    val txt = curText.toString().trim()
+                    if (txt.isNotEmpty() && !txt.equals("RAJ", ignoreCase = true)) {
+                        words.add(PdfWordToken(pageIndex, curStartX, curEndX, curY, txt))
+                    }
+                    curText = StringBuilder(ch)
+                    curStartX = gx
+                    curEndX = gx + gw
+                    curY = gy
+                }
+            }
+            if (active) {
                 val txt = curText.toString().trim()
                 if (txt.isNotEmpty() && !txt.equals("RAJ", ignoreCase = true)) {
                     words.add(PdfWordToken(pageIndex, curStartX, curEndX, curY, txt))
                 }
-                curText = StringBuilder(ch)
-                curStartX = gx
-                curEndX = gx + gw
-                curY = gy
-            }
-        }
-        if (active) {
-            val txt = curText.toString().trim()
-            if (txt.isNotEmpty()) {
-                words.add(PdfWordToken(pageIndex, curStartX, curEndX, curY, txt))
             }
         }
         return words
@@ -180,7 +251,6 @@ object IfmsGa55aPdfParser {
     ): IfmsImportResult {
         val allLines = rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
-        // 1. Header metadata from raw lines
         val officeName = extractHeaderValue(allLines, "Office Name")
             ?: extractHeaderValue(allLines, "Group Name")
             ?: baseBundle?.master?.officeName.orEmpty()
@@ -201,19 +271,17 @@ object IfmsGa55aPdfParser {
         val pan = extractHeaderValue(allLines, "PAN")
             ?: baseBundle?.master?.pan.orEmpty()
 
-        // 2. Detect table column bounds from Page 1 headers (or proportional fallback)
+        val (pdfSumGross, pdfSumDed, pdfSumNet) = extractPdfSummaryTotals(allLines)
+
         val firstWidth = pageWidths.firstOrNull() ?: 842f
         val colBounds = detectColumnBounds(tokensByPage.firstOrNull().orEmpty(), firstWidth)
 
-        // 3. Extract structured entries across all pages using column X & row Y bands
         val parsedEntries = mutableListOf<ParsedIfmsEntry>()
         for (pIdx in tokensByPage.indices) {
             val pageTokens = tokensByPage[pIdx]
-            val entriesOnPage = extractEntriesFromPageTokens(pageTokens, colBounds)
-            parsedEntries.addAll(entriesOnPage)
+            parsedEntries.addAll(extractEntriesFromPageTokens(pageTokens, colBounds))
         }
 
-        // Fallback to raw text parser if coordinate parser yielded nothing
         if (parsedEntries.isEmpty()) {
             return parseRawTextFallback(rawText, baseBundle)
         }
@@ -228,12 +296,36 @@ object IfmsGa55aPdfParser {
             accountNo = accountNo,
             pan = pan,
             parsedEntries = parsedEntries,
-            baseBundle = baseBundle
+            baseBundle = baseBundle,
+            pdfSummaryGross = pdfSumGross,
+            pdfSummaryDeduction = pdfSumDed,
+            pdfSummaryNet = pdfSumNet
         )
     }
 
+    private fun extractPdfSummaryTotals(lines: List<String>): Triple<Long?, Long?, Long?> {
+        var gross: Long? = null
+        var ded: Long? = null
+        var net: Long? = null
+        val amtPat = Regex("""([\d,]+\.\d{2})""")
+        for (line in lines) {
+            if (line.contains("Total Allowances:", ignoreCase = true)) {
+                val after = line.substringAfter("Total Allowances:", "")
+                gross = amtPat.find(after)?.value?.replace(",", "")?.toDoubleOrNull()?.roundToLong() ?: gross
+            }
+            if (line.contains("Total Deductions:", ignoreCase = true)) {
+                val after = line.substringAfter("Total Deductions:", "")
+                ded = amtPat.find(after)?.value?.replace(",", "")?.toDoubleOrNull()?.roundToLong() ?: ded
+            }
+            if (line.contains("Total Net Amount", ignoreCase = true)) {
+                val after = line.substringAfter("Total Net Amount", "")
+                net = amtPat.find(after)?.value?.replace(",", "")?.toDoubleOrNull()?.roundToLong() ?: net
+            }
+        }
+        return Triple(gross, ded, net)
+    }
+
     private fun detectColumnBounds(tokens: List<PdfWordToken>, pageW: Float): ColumnBounds {
-        // Find header row Y containing "Allowances" or "Pay" + "Month"
         val headerCandidate = tokens.firstOrNull { it.text.contains("Allowances", ignoreCase = true) }
         val hdrY = headerCandidate?.y
         if (hdrY != null) {
@@ -289,7 +381,6 @@ object IfmsGa55aPdfParser {
     ): List<ParsedIfmsEntry> {
         if (tokens.isEmpty()) return emptyList()
 
-        // Find stop Y (footer or "Total Allowances" summary section)
         val stopToken = tokens.firstOrNull {
             it.text.equals("Allowances", ignoreCase = true) &&
                 tokens.any { t -> abs(t.y - it.y) < 3f && t.text.equals("Total", ignoreCase = true) && t.xStart < it.xStart }
@@ -299,7 +390,6 @@ object IfmsGa55aPdfParser {
         }
         val stopY = stopToken?.y ?: Float.MAX_VALUE
 
-        // Find header end Y so we skip page header rows (only match actual column header tokens, never "Total Allowances")
         val headerEndY = tokens
             .filter {
                 (it.text.equals("Pay", ignoreCase = true) ||
@@ -308,7 +398,6 @@ object IfmsGa55aPdfParser {
             }
             .maxOfOrNull { it.y + 7f } ?: 0f
 
-        // Find every month token in Col 1 (xStart < bounds.billTypeX)
         val monthStarts = tokens
             .filter {
                 it.y > headerEndY &&
@@ -332,29 +421,46 @@ object IfmsGa55aPdfParser {
             }
 
             val rowTokens = tokens.filter { it.y >= rowTopY && it.y < rowBotY }
+            val monthStr = joinTokensReadingOrder(rowTokens.filter { it.xStart < bounds.billTypeX })
             val billTypeStr = joinTokensReadingOrder(rowTokens.filter { it.xStart >= bounds.billTypeX && it.xStart < bounds.billNoX })
             val billNoStr = joinTokensReadingOrder(rowTokens.filter { it.xStart >= bounds.billNoX && it.xStart < bounds.billDateX })
             val billDateStr = joinTokensReadingOrder(rowTokens.filter { it.xStart >= bounds.billDateX && it.xStart < bounds.allowancesX })
             val allowancesTokens = rowTokens.filter { it.xStart >= bounds.allowancesX && it.xStart < bounds.grossX }
+            val grossTokens = rowTokens.filter { it.xStart >= bounds.grossX && it.xStart < bounds.deductionsX }
             val deductionsTokens = rowTokens.filter { it.xStart >= bounds.deductionsX && it.xStart < bounds.totalDedX }
+            val totalDedTokens = rowTokens.filter { it.xStart >= bounds.totalDedX && it.xStart < bounds.netX }
+
+            val pdfRowGross = parseSingleAmount(grossTokens)
+            val pdfRowTotalDed = parseSingleAmount(totalDedTokens)
+            val isProjectedBill = billNoStr.trim().startsWith("-") && billDateStr.isBlank()
 
             val (billKind, isRegular) = classifyBillType(billTypeStr)
             val billInfo = formatBillInfoFromCols(billNoStr, billDateStr)
-            val allowancePairs = extractLabelValuePairsFromColumn(allowancesTokens)
-            val deductionPairs = extractLabelValuePairsFromColumn(deductionsTokens)
+            val allowancePairs = extractSubColumnPairs(allowancesTokens, bounds.allowancesX, bounds.grossX)
+            val deductionPairs = extractSubColumnPairs(deductionsTokens, bounds.deductionsX, bounds.totalDedX)
 
             result.add(
                 mapToParsedEntry(
                     monthNum = monthNum,
+                    monthDisplay = monthStr.ifBlank { MONTH_LABELS[monthNum] ?: "" },
                     isRegular = isRegular,
                     billKind = billKind,
                     billInfo = billInfo,
                     allowances = allowancePairs,
-                    deductions = deductionPairs
+                    deductions = deductionPairs,
+                    pdfRowGross = pdfRowGross,
+                    pdfRowTotalDed = pdfRowTotalDed,
+                    isProjectedBill = isProjectedBill
                 )
             )
         }
         return result
+    }
+
+    private fun parseSingleAmount(tokens: List<PdfWordToken>): Long? {
+        val amtRegex = Regex("""-?[\d,]+\.\d{2}""")
+        val found = tokens.firstOrNull { amtRegex.matches(it.text.trim()) } ?: return null
+        return found.text.replace(",", "").toDoubleOrNull()?.roundToLong()
     }
 
     private fun joinTokensReadingOrder(tokens: List<PdfWordToken>): String {
@@ -364,54 +470,77 @@ object IfmsGa55aPdfParser {
             .trim()
     }
 
-    private fun extractLabelValuePairsFromColumn(tokens: List<PdfWordToken>): List<Pair<String, Long>> {
+    /**
+     * Splits an IFMS Allowances or Deductions column cleanly into Left & Right sub-columns
+     * so two side-by-side items (e.g. GPF 2004 | RGHS, or SIP | dinesh choudhary 45.00)
+     * never mix even when labels wrap across multiple lines.
+     */
+    private fun extractSubColumnPairs(
+        tokens: List<PdfWordToken>,
+        colStartX: Float,
+        colEndX: Float
+    ): List<Pair<String, Long>> {
         if (tokens.isEmpty()) return emptyList()
-        // In IFMS Allowances & Deductions columns, there can be 2 sub-columns side-by-side on the same Y!
-        // e.g. Left sub-col: "Basic 34800.00" | Right sub-col: "DA 20,184.00"
-        // Splitting into Y-lines and parsing left-to-right works cleanly because each sub-column has <Label> <Amount>!
-        val ySorted = tokens.sortedWith(compareBy<PdfWordToken> { (it.y / 3f).roundToInt() }.thenBy { it.xStart })
-
-        // First handle multi-line labels like "dinesh \n choudhary \n 45.00" (stacked vertically in one sub-column)
-        // by checking if a line has ONLY text (no amount) and merging it with the sub-column below it at similar X!
         val amtRegex = Regex("""^-?[\d,]+\.\d{2}$""")
-        val lines = mutableListOf<MutableList<PdfWordToken>>()
-        for (t in ySorted) {
-            val lastLine = lines.lastOrNull()
-            if (lastLine != null && abs(lastLine.first().y - t.y) <= 3.5f) {
-                lastLine.add(t)
-            } else {
-                lines.add(mutableListOf(t))
-            }
+
+        // Detect natural split X between Left and Right sub-columns using amount tokens
+        val amtXPositions = tokens.filter { amtRegex.matches(it.text.trim()) }.map { it.xEnd }.sorted()
+        val splitX = if (amtXPositions.size >= 2 && (amtXPositions.last() - amtXPositions.first()) > 70f) {
+            // Right after the leftmost amount cluster
+            val leftClusterMax = amtXPositions.first() + 8f
+            val rightMinLabel = tokens.filter { !amtRegex.matches(it.text.trim()) && it.xStart > leftClusterMax - 4f }
+                .minOfOrNull { it.xStart }
+            if (rightMinLabel != null) (leftClusterMax + rightMinLabel) / 2f else (colStartX + colEndX) / 2f
+        } else {
+            colEndX + 10f // Only 1 sub-column in this cell
         }
 
-        // Flatten tokens in reading order across sub-column bands:
-        // Detect sub-column X clusters inside this column if needed, or walk line by line carrying pending labels by X proximity
-        val result = mutableListOf<Pair<String, Long>>()
-        val pendingLabels = mutableListOf<PdfWordToken>()
+        val leftTokens = tokens.filter { it.xCenter < splitX }
+        val rightTokens = tokens.filter { it.xCenter >= splitX }
+
+        return parseSingleSubColumn(leftTokens, amtRegex) + parseSingleSubColumn(rightTokens, amtRegex)
+    }
+
+    private fun parseSingleSubColumn(
+        tokens: List<PdfWordToken>,
+        amtRegex: Regex
+    ): List<Pair<String, Long>> {
+        if (tokens.isEmpty()) return emptyList()
+        // Sort by Y lines cleanly (group tokens within 3pt vertically), then by X
+        val ySorted = tokens.sortedBy { it.y }
+        val lines = mutableListOf<MutableList<PdfWordToken>>()
+        var anchorY = ySorted[0].y
+        var cur = mutableListOf<PdfWordToken>()
+        for (t in ySorted) {
+            if (abs(t.y - anchorY) <= 3.2f) {
+                cur.add(t)
+            } else {
+                lines.add(cur)
+                cur = mutableListOf(t)
+                anchorY = t.y
+            }
+        }
+        if (cur.isNotEmpty()) lines.add(cur)
+
+        val pairs = mutableListOf<Pair<String, Long>>()
+        val pendingWords = mutableListOf<String>()
 
         for (line in lines) {
             val ordered = line.sortedBy { it.xStart }
-            var idx = 0
-            while (idx < ordered.size) {
-                val tok = ordered[idx]
-                if (amtRegex.matches(tok.text)) {
-                    val amt = tok.text.replace(",", "").toDoubleOrNull()?.roundToLong() ?: 0L
-                    // Collect any pending labels whose X is within the same sub-column to the left of this amount
-                    val matchingLabels = pendingLabels
-                        .filter { it.xStart < tok.xStart && (tok.xStart - it.xStart) <= 115f }
-                        .sortedWith(compareBy<PdfWordToken> { (it.y / 3f).roundToInt() }.thenBy { it.xStart })
-                    pendingLabels.removeAll(matchingLabels)
-                    val lbl = matchingLabels.joinToString(" ") { it.text }.trim()
-                    if (lbl.isNotBlank() || amt != 0L) {
-                        result.add(lbl to amt)
-                    }
-                } else {
-                    pendingLabels.add(tok)
+            val amtToken = ordered.lastOrNull { amtRegex.matches(it.text.trim()) }
+            val textWords = ordered.filter { it != amtToken }.map { it.text.trim() }.filter { it.isNotEmpty() }
+            pendingWords.addAll(textWords)
+
+            if (amtToken != null) {
+                val amt = amtToken.text.replace(",", "").toDoubleOrNull()?.roundToLong() ?: 0L
+                val lbl = pendingWords.joinToString(" ").trim()
+                pendingWords.clear()
+                if (lbl.isNotEmpty() || amt != 0L) {
+                    pairs.add(lbl to amt)
                 }
-                idx++
             }
         }
-        return result
+        return pairs
     }
 
     private fun classifyBillType(billTypeRaw: String): Pair<BillKind, Boolean> {
@@ -454,11 +583,15 @@ object IfmsGa55aPdfParser {
 
     private fun mapToParsedEntry(
         monthNum: Int,
+        monthDisplay: String,
         isRegular: Boolean,
         billKind: BillKind,
         billInfo: String,
         allowances: List<Pair<String, Long>>,
-        deductions: List<Pair<String, Long>>
+        deductions: List<Pair<String, Long>>,
+        pdfRowGross: Long? = null,
+        pdfRowTotalDed: Long? = null,
+        isProjectedBill: Boolean = false
     ): ParsedIfmsEntry {
         var basic = 0L
         var da = 0L
@@ -515,13 +648,14 @@ object IfmsGa55aPdfParser {
                 lbl.contains("coop") || lbl.contains("co-op") -> coop += amt
                 else -> {
                     otherDed += amt
-                    if (rawLbl.isNotBlank()) customLabels.add("$rawLbl (₹$amt)")
+                    if (rawLbl.isNotBlank()) customLabels.add("$rawLbl (₹${IndianFormat.format(amt)})")
                 }
             }
         }
 
         return ParsedIfmsEntry(
             monthNum = monthNum,
+            monthDisplay = monthDisplay,
             isRegularSalary = isRegular,
             billKind = billKind,
             billInfo = billInfo,
@@ -546,7 +680,10 @@ object IfmsGa55aPdfParser {
             cmCoronaRelief = cmCorona,
             cooperative = coop,
             otherDeduction = otherDed,
-            customDedLabels = customLabels
+            customDedLabels = customLabels,
+            pdfRowGross = pdfRowGross,
+            pdfRowTotalDed = pdfRowTotalDed,
+            isProjectedBill = isProjectedBill
         )
     }
 
@@ -560,7 +697,10 @@ object IfmsGa55aPdfParser {
         accountNo: String,
         pan: String,
         parsedEntries: List<ParsedIfmsEntry>,
-        baseBundle: EmployeeProfileBundle?
+        baseBundle: EmployeeProfileBundle?,
+        pdfSummaryGross: Long? = null,
+        pdfSummaryDeduction: Long? = null,
+        pdfSummaryNet: Long? = null
     ): IfmsImportResult {
         val rowMap = linkedMapOf<Int, Ga55aRow>()
         val monthOrder = listOf(3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2)
@@ -592,6 +732,9 @@ object IfmsGa55aPdfParser {
         }
 
         val customNotes = mutableListOf<String>()
+        val rowWarnings = mutableListOf<String>()
+        val infoNotes = mutableListOf<String>()
+        val projectedMonths = mutableListOf<String>()
         var daArrearSlotUsed1 = false
         var daArrearSlotUsed2 = false
         var other1Used = false
@@ -600,6 +743,23 @@ object IfmsGa55aPdfParser {
             if (entry.customDedLabels.isNotEmpty()) {
                 customNotes.addAll(entry.customDedLabels)
             }
+            if (entry.isProjectedBill) {
+                projectedMonths.add(entry.monthDisplay)
+            }
+
+            val parsedGross = entry.basicPay + entry.da + entry.hra + entry.splPay +
+                entry.cca + entry.washingAllow + entry.rop + entry.bonus + entry.otherAllowance
+            val parsedDed = entry.gpf + entry.gpfLoan + entry.si + entry.siLoanInt +
+                entry.rghs + entry.lic + entry.groupInsurance + entry.incomeTaxTds +
+                entry.hitkariNidhi + entry.cmCoronaRelief + entry.cooperative + entry.otherDeduction
+
+            if (entry.pdfRowGross != null && entry.pdfRowGross != parsedGross) {
+                rowWarnings.add("${entry.monthDisplay} Gross: PDF ₹${IndianFormat.format(entry.pdfRowGross)} ≠ पढ़ा गया ₹${IndianFormat.format(parsedGross)}")
+            }
+            if (entry.pdfRowTotalDed != null && entry.pdfRowTotalDed != parsedDed) {
+                rowWarnings.add("${entry.monthDisplay} Deduction: PDF ₹${IndianFormat.format(entry.pdfRowTotalDed)} ≠ पढ़ा गया ₹${IndianFormat.format(parsedDed)}")
+            }
+
             if (entry.isRegularSalary) {
                 val idx = monthOrder.indexOf(entry.monthNum)
                 if (idx >= 0) {
@@ -633,8 +793,15 @@ object IfmsGa55aPdfParser {
                         } else 19
                     }
                 }
-                rowMap[targetIdx] = mergeIntoRow(rowMap[targetIdx]!!, entry)
+                val targetRow = rowMap[targetIdx]!!
+                rowMap[targetIdx] = mergeIntoRow(targetRow, entry)
+                val targetTitle = targetRow.label.replace("\n", " ")
+                infoNotes.add("${entry.monthDisplay} (${entry.billKind.name.replace('_', ' ')}) → '$targetTitle' रो में रखा गया (₹${IndianFormat.format(parsedGross)})")
             }
+        }
+
+        if (projectedMonths.isNotEmpty()) {
+            infoNotes.add("${projectedMonths.joinToString(", ")} के बिल अभी अस्थायी/अनुमानित (-YYYYMM) हैं — भुगतान होने पर मिला लें।")
         }
 
         val finalRows = (0..19).map { rowMap[it]!! }
@@ -695,6 +862,15 @@ object IfmsGa55aPdfParser {
             incrementMonth = incrementMonth
         )
 
+        val missingMaster = buildList {
+            if (updatedMaster.pan.isBlank()) add("PAN")
+            if (updatedMaster.bankAccount.isBlank()) add("Bank A/c")
+            if (updatedMaster.officeTan.isBlank()) add("TAN")
+            if (updatedMaster.ddoName.isBlank()) add("DDO Name")
+            if (updatedMaster.siNumber.isBlank()) add("SI Number")
+            if (updatedMaster.mobileNo.isBlank()) add("Mobile No")
+        }
+
         val bundle = EmployeeProfileBundle(
             id = baseBundle?.id ?: 0L,
             master = updatedMaster,
@@ -710,11 +886,16 @@ object IfmsGa55aPdfParser {
             matchedTotalGross = finalRows.sumOf { it.grossSalary },
             matchedTotalDeduction = finalRows.sumOf { it.totalDeduction },
             matchedTotalNet = finalRows.sumOf { it.netPayment },
+            pdfSummaryGross = pdfSummaryGross,
+            pdfSummaryDeduction = pdfSummaryDeduction,
+            pdfSummaryNet = pdfSummaryNet,
+            rowWarnings = rowWarnings,
+            infoNotes = infoNotes,
+            missingMasterFields = missingMaster,
             customDeductionNotes = customNotes.distinct()
         )
     }
 
-    // Fallback plain-text parser (used when text is already cleanly linearized line-by-line)
     fun parseRawTextFallback(
         rawText: String,
         baseBundle: EmployeeProfileBundle? = null
@@ -732,6 +913,7 @@ object IfmsGa55aPdfParser {
         val gpfNo = extractHeaderValue(allLines, "GPF Number") ?: baseBundle?.master?.gpfNumber.orEmpty()
         val accountNo = extractHeaderValue(allLines, "Account No") ?: baseBundle?.master?.bankAccount.orEmpty()
         val pan = extractHeaderValue(allLines, "PAN") ?: baseBundle?.master?.pan.orEmpty()
+        val (pdfSumGross, pdfSumDed, pdfSumNet) = extractPdfSummaryTotals(allLines)
 
         val tableLines = mutableListOf<String>()
         var inTable = false
@@ -774,6 +956,7 @@ object IfmsGa55aPdfParser {
             val raw = sb.toString().replace(Regex("""\s+"""), " ").trim()
             val m = Regex("""^([A-Za-z]+)\s+(20\d{2})\s+(.*)$""").matchEntire(raw) ?: return@mapNotNull null
             val mNum = MONTH_MAP[m.groupValues[1].lowercase()] ?: return@mapNotNull null
+            val mDisp = "${m.groupValues[1]} ${m.groupValues[2]}"
             val rest = m.groupValues[3].trim()
             val (kind, isReg) = classifyBillType(rest.take(30))
             val firstAllowIdx = Regex("""\b(Basic|DA|HRA|Spl\.?\s*Pay|CCA|Washing|ROP|Bonus)\b""", RegexOption.IGNORE_CASE)
@@ -803,7 +986,7 @@ object IfmsGa55aPdfParser {
                 .map { it.value.first!! to it.value.second }
             val deds = pairs.withIndex().filter { (idx, p) -> p.first != null && grossIdx != null && idx > grossIdx && (totDedIdx == null || idx < totDedIdx) }
                 .map { it.value.first!! to it.value.second }
-            mapToParsedEntry(mNum, isReg, kind, billInfo, allows, deds)
+            mapToParsedEntry(mNum, mDisp, isReg, kind, billInfo, allows, deds)
         }
 
         if (parsed.isEmpty()) {
@@ -811,7 +994,8 @@ object IfmsGa55aPdfParser {
         }
 
         return buildImportResult(
-            officeName, tan, empName, designation, payLevel, gpfNo, accountNo, pan, parsed, baseBundle
+            officeName, tan, empName, designation, payLevel, gpfNo, accountNo, pan,
+            parsed, baseBundle, pdfSumGross, pdfSumDed, pdfSumNet
         )
     }
 
@@ -891,6 +1075,7 @@ object IfmsGa55aPdfParser {
 
     private data class ParsedIfmsEntry(
         val monthNum: Int,
+        val monthDisplay: String,
         val isRegularSalary: Boolean,
         val billKind: BillKind,
         val billInfo: String,
@@ -915,6 +1100,9 @@ object IfmsGa55aPdfParser {
         val cmCoronaRelief: Long = 0L,
         val cooperative: Long = 0L,
         val otherDeduction: Long = 0L,
-        val customDedLabels: List<String> = emptyList()
+        val customDedLabels: List<String> = emptyList(),
+        val pdfRowGross: Long? = null,
+        val pdfRowTotalDed: Long? = null,
+        val isProjectedBill: Boolean = false
     )
 }
