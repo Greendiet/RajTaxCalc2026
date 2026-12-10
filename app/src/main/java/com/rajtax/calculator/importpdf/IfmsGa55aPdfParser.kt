@@ -238,10 +238,13 @@ object IfmsGa55aPdfParser {
         val hdrY = headerCandidate?.y
         if (hdrY != null) {
             val hdrTokens = tokens.filter { abs(it.y - hdrY) <= 18f }
-            val billType = hdrTokens.firstOrNull { it.text.equals("Type", ignoreCase = true) }?.xStart
-            val billNo = hdrTokens.filter { it.text.equals("Bill", ignoreCase = true) }
-                .getOrNull(1)?.xStart
-            val billDate = hdrTokens.firstOrNull { it.text.equals("Date", ignoreCase = true) }?.xStart
+            val billHdrs = hdrTokens.filter { it.text.equals("Bill", ignoreCase = true) }.sortedBy { it.xStart }
+            val billType = billHdrs.getOrNull(0)?.xStart
+                ?: hdrTokens.firstOrNull { it.text.equals("Type", ignoreCase = true) }?.xStart
+            val billNo = billHdrs.getOrNull(1)?.xStart
+            val billDate = billHdrs.getOrNull(2)?.xStart
+                ?: hdrTokens.firstOrNull { it.text.equals("Date", ignoreCase = true) }?.xStart
+            val allowStart = headerCandidate.xStart - 10f
             val gross = hdrTokens.firstOrNull { it.text.equals("Gross", ignoreCase = true) }?.xStart
             val ded = hdrTokens.firstOrNull { it.text.contains("Deductions", ignoreCase = true) && !it.text.equals("Deductions", ignoreCase = true) }?.xStart
                 ?: hdrTokens.firstOrNull { it.text.contains("Deductions", ignoreCase = true) }?.xStart
@@ -249,10 +252,10 @@ object IfmsGa55aPdfParser {
             val net = hdrTokens.lastOrNull { it.text.equals("Net", ignoreCase = true) }?.xStart
 
             return ColumnBounds(
-                billTypeX = (billType ?: (pageW * 0.105f)) - 14f,
+                billTypeX = (billType ?: (pageW * 0.105f)) - 15f,
                 billNoX = (billNo ?: (pageW * 0.165f)) - 12f,
-                billDateX = (billDate ?: (pageW * 0.240f)) - 18f,
-                allowancesX = pageW * 0.305f,
+                billDateX = (billDate ?: (pageW * 0.240f)) - 14f,
+                allowancesX = allowStart.coerceAtLeast((billDate ?: (pageW * 0.240f)) + 20f),
                 grossX = (gross ?: (pageW * 0.560f)) - 14f,
                 deductionsX = (ded ?: (pageW * 0.610f)) - 4f,
                 totalDedX = (totalDed ?: (pageW * 0.855f)) - 16f,
