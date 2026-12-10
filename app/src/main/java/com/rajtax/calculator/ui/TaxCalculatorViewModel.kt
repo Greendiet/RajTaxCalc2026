@@ -8,6 +8,7 @@ import com.rajtax.calculator.data.EmployeeProfileBundle
 import com.rajtax.calculator.data.EmployeeProfileEntity
 import com.rajtax.calculator.data.ProfileJsonSerializer
 import com.rajtax.calculator.engine.TaxCalculationEngine
+import com.rajtax.calculator.importpdf.IfmsImportResult
 import com.rajtax.calculator.model.Ga55aHeadings
 import com.rajtax.calculator.model.Ga55aRow
 import com.rajtax.calculator.model.IncomeDeductionInputs
@@ -159,6 +160,32 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
     fun updateDeductions(newDeductions: IncomeDeductionInputs) {
         val current = _currentBundle.value ?: return
         persistAndEmit(current.copy(deductions = newDeductions))
+    }
+
+    fun applyIfmsImport(result: IfmsImportResult, asNewEmployee: Boolean) {
+        if (asNewEmployee || _currentBundle.value == null) {
+            val fresh = result.bundle.copy(id = 0L, updatedAt = System.currentTimeMillis())
+            viewModelScope.launch {
+                val id = saveBundleToDb(fresh)
+                selectBundle(fresh.copy(id = id))
+            }
+        } else {
+            val existing = _currentBundle.value!!
+            val merged = result.bundle.copy(
+                id = existing.id,
+                master = result.bundle.master.copy(
+                    officeName = result.bundle.master.officeName.ifBlank { existing.master.officeName },
+                    officeTan = result.bundle.master.officeTan.ifBlank { existing.master.officeTan },
+                    ddoName = result.bundle.master.ddoName.ifBlank { existing.master.ddoName },
+                    pan = result.bundle.master.pan.ifBlank { existing.master.pan },
+                    bankAccount = result.bundle.master.bankAccount.ifBlank { existing.master.bankAccount },
+                    siNumber = result.bundle.master.siNumber.ifBlank { existing.master.siNumber },
+                    mobileNo = result.bundle.master.mobileNo.ifBlank { existing.master.mobileNo }
+                ),
+                updatedAt = System.currentTimeMillis()
+            )
+            persistAndEmit(merged)
+        }
     }
 
     fun exportAllBackupJson(): String {

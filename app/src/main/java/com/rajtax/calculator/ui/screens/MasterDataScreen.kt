@@ -17,8 +17,10 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Percent
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,6 +41,7 @@ import com.rajtax.calculator.model.MasterData
 fun MasterDataScreen(
     master: MasterData,
     onUpdate: (MasterData, Boolean) -> Unit,
+    onImportIfmsPdf: () -> Unit,
     onAutoFillAndGoToGa55a: () -> Unit
 ) {
     Column(
@@ -47,6 +50,18 @@ fun MasterDataScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
+        FilledTonalButton(
+            onClick = onImportIfmsPdf,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+        ) {
+            Icon(Icons.Default.UploadFile, contentDescription = null)
+            Text(
+                " IFMS 3.0 GA55A PDF अपलोड करके Auto-Fill करें",
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+            )
+        }
         SectionCard(
             title = "कार्यालय विवरण (Office Details)",
             icon = Icons.Default.AccountBalance

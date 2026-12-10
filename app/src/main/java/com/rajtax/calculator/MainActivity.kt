@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -35,12 +36,16 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -62,6 +67,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rajtax.calculator.engine.IndianFormat
+import com.rajtax.calculator.importpdf.IfmsGa55aPdfParser
+import com.rajtax.calculator.importpdf.IfmsImportResult
 import com.rajtax.calculator.print.PdfReportGenerator
 import com.rajtax.calculator.print.ReportPrinter
 import com.rajtax.calculator.ui.TaxCalculatorViewModel
@@ -72,7 +79,9 @@ import com.rajtax.calculator.ui.screens.MasterDataScreen
 import com.rajtax.calculator.ui.screens.TaxPreviewScreen
 import com.rajtax.calculator.ui.screens.WelcomeCreatorDialog
 import com.rajtax.calculator.ui.theme.RajTaxTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class NavTabItem(val title: String, val icon: ImageVector)
 
@@ -102,6 +111,10 @@ class MainActivity : ComponentActivity() {
                 var popInProgress by remember { mutableStateOf(false) }
                 var showWelcomeDialog by rememberSaveable { mutableStateOf(true) }
 
+                var isParsingPdf by remember { mutableStateOf(false) }
+                var importAsNewEmployee by remember { mutableStateOf(true) }
+                var pendingIfmsImport by remember { mutableStateOf<IfmsImportResult?>(null) }
+
                 LaunchedEffect(pagerState.settledPage) {
                     val page = pagerState.settledPage
                     if (popInProgress) {
@@ -109,7 +122,6 @@ class MainActivity : ComponentActivity() {
                     } else if (tabHistory.lastOrNull() != page) {
                         tabHistory.add(page)
                     }
-                    // Smoothly keep active pill tab visible
                     tabScrollState.animateScrollTo((page * 170).coerceAtLeast(0))
                 }
 
@@ -123,6 +135,32 @@ class MainActivity : ComponentActivity() {
                     popInProgress = true
                     coroutineScope.launch {
                         pagerState.animateScrollToPage(prevPage)
+                    }
+                }
+
+                val ifmsPdfLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    uri?.let { pickedUri ->
+                        isParsingPdf = true
+                        val base = if (importAsNewEmployee) null else vm.currentBundle.value
+                        coroutineScope.launch {
+                            val parsed = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    IfmsGa55aPdfParser.parseFromUri(context, pickedUri, base)
+                                }
+                            }
+                            isParsingPdf = false
+                            parsed.onSuccess { res ->
+                                pendingIfmsImport = res
+                            }.onFailure { err ->
+                                Toast.makeText(
+                                    context,
+                                    err.message ?: "PDF पढ़ने में त्रुटि हुई।",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
                     }
                 }
 
@@ -235,7 +273,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            // Modern Pill Tab Bar
                             Surface(
                                 color = Color.White,
                                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
@@ -374,6 +411,10 @@ class MainActivity : ComponentActivity() {
                                     vm.createNewEmployee()
                                     coroutineScope.launch { pagerState.animateScrollToPage(1) }
                                 },
+                                onImportIfmsPdf = {
+                                    importAsNewEmployee = true
+                                    ifmsPdfLauncher.launch(arrayOf("application/pdf"))
+                                },
                                 onDuplicate = { vm.duplicateEmployee(it) },
                                 onDelete = { vm.deleteEmployee(it) },
                                 onExportJson = { exportLauncher.launch("RajTaxCalc_Backup_2026_27.json") },
@@ -384,6 +425,10 @@ class MainActivity : ComponentActivity() {
                                 MasterDataScreen(
                                     master = bundle.master,
                                     onUpdate = { m, regen -> vm.updateMaster(m, regen) },
+                                    onImportIfmsPdf = {
+                                        importAsNewEmployee = false
+                                        ifmsPdfLauncher.launch(arrayOf("application/pdf"))
+                                    },
                                     onAutoFillAndGoToGa55a = {
                                         coroutineScope.launch { pagerState.animateScrollToPage(2) }
                                     }
@@ -449,6 +494,64 @@ class MainActivity : ComponentActivity() {
 
                 if (showWelcomeDialog) {
                     WelcomeCreatorDialog(onDismiss = { showWelcomeDialog = false })
+                }
+
+                if (isParsingPdf) {
+                    AlertDialog(
+                        onDismissRequest = {},
+                        title = { Text("IFMS 3.0 PDF पढ़ा जा रहा है...") },
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Text("कृपया प्रतीक्षा करें, डेटा ऑटो-फिल हो रहा है।")
+                            }
+                        },
+                        confirmButton = {}
+                    )
+                }
+
+                pendingIfmsImport?.let { res ->
+                    val m = res.bundle.master
+                    AlertDialog(
+                        onDismissRequest = { pendingIfmsImport = null },
+                        title = { Text("IFMS GA55A डेटा मिला ✅") },
+                        text = {
+                            Column {
+                                Text("कार्मिक: ${m.employeeName.ifBlank { "-" }} (${m.payLevel})", fontWeight = FontWeight.Bold)
+                                Text("कार्यालय: ${m.officeName.ifBlank { "-" }}", fontSize = 12.5.sp)
+                                Text("पद: ${m.employeePost.ifBlank { "-" }} | GPF: ${m.gpfNumber.ifBlank { "-" }}", fontSize = 12.5.sp)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text("पढ़ी गई एंट्री: ${res.parsedEntryCount} बिल", fontWeight = FontWeight.SemiBold)
+                                Text("कुल Gross: ₹${IndianFormat.format(res.matchedTotalGross)}", color = Color(0xFF047857), fontWeight = FontWeight.Bold)
+                                Text("कुल Deductions: ₹${IndianFormat.format(res.matchedTotalDeduction)}", color = Color(0xFF1D4ED8), fontWeight = FontWeight.Bold)
+                                Text("कुल Net Payment: ₹${IndianFormat.format(res.matchedTotalNet)}", color = Color(0xFFC00000), fontWeight = FontWeight.Bold)
+                                if (res.customDeductionNotes.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        "Other Deduction में जोड़ा गया: ${res.customDeductionNotes.joinToString(", ")}",
+                                        fontSize = 11.5.sp,
+                                        color = Color(0xFF475569)
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                vm.applyIfmsImport(res, importAsNewEmployee)
+                                pendingIfmsImport = null
+                                Toast.makeText(context, "GA55A डेटा Auto-Fill हो गया!", Toast.LENGTH_SHORT).show()
+                                coroutineScope.launch { pagerState.animateScrollToPage(2) }
+                            }) {
+                                Text("शीट में Auto-Fill करें")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { pendingIfmsImport = null }) {
+                                Text("Cancel")
+                            }
+                        }
+                    )
                 }
             }
         }
