@@ -1,5 +1,6 @@
 package com.rajtax.calculator.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,11 +14,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -58,7 +62,10 @@ fun WelcomeCreatorDialog(onDismiss: () -> Unit) {
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 // Modern gradient header + overlapping circular avatar
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -165,7 +172,55 @@ fun WelcomeCreatorDialog(onDismiss: () -> Unit) {
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Spotlight Card: Main IFMS GA55A PDF Upload Feature
+                Surface(
+                    color = Color(0xFFECFDF5),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Color(0xFF86EFAC)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Surface(
+                            color = Color(0xFF059669),
+                            shape = CircleShape,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.UploadFile,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "मुख्य फीचर • IFMS 3.0 GA55A PDF अपलोड",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF065F46)
+                            )
+                            Text(
+                                text = "GA55A PDF अपलोड करते ही वेतन व कटौती का पूरा डेटा Auto-Fill हो जाता है!",
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.sp,
+                                color = Color(0xFF047857),
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Quick highlights strip
                 Surface(
@@ -179,9 +234,9 @@ fun WelcomeCreatorDialog(onDismiss: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        FeatureLine("100% Safe & Secure • आपका डेटा पूरी तरह सुरक्षित है")
-                        FeatureLine("सारी प्रक्रिया ऑफलाइन आपके डिवाइस पर ही होती है")
+                        FeatureLine("100% Safe & Offline • सारी प्रक्रिया आपके डिवाइस पर ही")
                         FeatureLine("Exact A4 GA55A & Tax (New Regime) PDF")
+                        FeatureLine("Auto-Fill रिव्यू (Checkbox चुनें) व PDF GPF सुरक्षित")
                         FeatureLine("Multi-Employee Profile & JSON Backup")
                     }
                 }

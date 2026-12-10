@@ -81,8 +81,11 @@ jobs:
           make_latest: true
           body: |
             ### राजस्थान सरकार शिक्षा विभाग — आयकर गणना प्रपत्र (FY 2026-27)
-            - 100% Offline & Safe (सारी प्रक्रिया डिवाइस पर ही होती है)
-            - Exact A4 GA55A & Tax (New Regime) PDF
+            - **IFMS 3.0 GA55A PDF Auto-Fill**: PDF अपलोड करते ही पूरा वेतन/कटौती डेटा ऑटो-फिल
+            - **स्मार्ट Auto-Fill Cross-Check**: Checkbox से चुनें कि किस माह का डेटा अपडेट करना है (PDF GPF सुरक्षित)
+            - **Sticky GA55A Headers**: स्क्रॉल करते समय हेडर और Month कॉलम फिक्स
+            - **100% Offline & Safe**: सारी प्रक्रिया आपके डिवाइस पर ही होती है
+            - **Exact A4 GA55A & Tax (New Regime) PDF**
             - Made by Ranu Vaishnav (GPS Kanwarura)
 
             सीधा APK डाउनलोड करने के लिए नीचे **RajTaxCalc-FY2026-27.apk** पर क्लिक करें।

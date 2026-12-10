@@ -6,10 +6,11 @@
 ### राजस्थान सरकार शिक्षा विभाग (Offline Android App)
 
 [![Direct APK Download](https://img.shields.io/badge/Download_APK-RajTaxCalc_FY2026--27-0F2D6B?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Greendiet/RajTaxCalc2026/releases/latest/download/RajTaxCalc-FY2026-27.apk)
+[![IFMS PDF Auto-Fill](https://img.shields.io/badge/IFMS_3.0-GA55A_PDF_Auto--Fill-059669?style=for-the-badge)](#)
 [![100% Offline](https://img.shields.io/badge/100%25_Offline-Safe_&_Secure-16A34A?style=for-the-badge)](#)
 [![New Tax Regime](https://img.shields.io/badge/FY_2026--27-New_Tax_Regime-C00000?style=for-the-badge)](#)
 
-**राजस्थान के शिक्षकों और DDO कार्यालयों के लिए GA55A और आयकर गणना प्रपत्र (New Tax Regime) तैयार करने का 100% ऑफलाइन, तेज़ और भरोसेमंद मोबाइल ऐप।**
+**राजस्थान के शिक्षकों और DDO कार्यालयों के लिए IFMS 3.0 GA55A PDF से 1-क्लिक Auto-Fill तथा सटीक GA55A व आयकर गणना प्रपत्र (New Tax Regime) तैयार करने का 100% ऑफलाइन, तेज़ और भरोसेमंद मोबाइल ऐप।**
 
 👉 **[यहाँ क्लिक करके सीधा APK डाउनलोड करें (Direct Download)](https://github.com/Greendiet/RajTaxCalc2026/releases/latest/download/RajTaxCalc-FY2026-27.apk)**
 *(या [सभी Releases देखें](https://github.com/Greendiet/RajTaxCalc2026/releases))*
@@ -22,7 +23,11 @@
 
 | फीचर | विवरण |
 | :--- | :--- |
-| 🔒 **100% Offline & Safe** | बिना इंटरनेट के चलता है। आपका PAN, बैंक खाता, वेतन व टैक्स का पूरा डेटा सिर्फ आपके फोन की लोकल डेटाबेस में ही सुरक्षित रहता है। |
+| 📤 **IFMS 3.0 GA55A PDF Auto-Fill (मुख्य फीचर)** | IFMS 3.0 पोर्टल से डाउनलोड की गई **GA55A PDF** अपलोड करते ही कार्मिक का नाम, पद, Pay Level, Basic Pay, DA, HRA, GPF/GPF 2004, SI, RGHS, LIC, GIS, Income Tax/TDS, DA Arrear, Surrender, Bonus और Bill/TV नंबर अपने आप भर जाते हैं। |
+| 🔍 **स्मार्ट Cross-Check व Checkbox कंट्रोल** | PDF इम्पोर्ट प्रीव्यू व GA55A शीट पर मॉडर्न Cross-Check Note कार्ड दिखता है। `Master` से दोबारा Auto-Fill करने पर बदलावों की तुलना सूची खुलती है जहाँ **डिफ़ॉल्ट सभी पंक्तियाँ Checked रहती हैं** — आप किसी भी महीने का टिक हटाकर उसे बदलने से रोक सकते हैं। |
+| 🛡️ **PDF GPF/2004 सुरक्षा** | चूँकि GPF कटौती कार्मिक की इच्छा (न्यूनतम स्लैब से अधिक) पर निर्भर होती है, इसलिए Auto-Fill करने पर भी **PDF वाली GPF/GPF 2004 राशि सुरक्षित** बनी रहती है। |
+| 📌 **Excel जैसा Fixed Header (GA55A)** | GA55A शीट को ऊपर-नीचे या दाएँ-बाएँ स्क्रॉल करते समय ऊपर के सभी कॉलम हेडर और बाईं तरफ का `Month` कॉलम अपनी जगह **फिक्स** रहता है। |
+| 🔒 **100% Offline & Safe** | बिना इंटरनेट के चलता है (PDF पढ़ना भी पूरी तरह डिवाइस पर ऑफलाइन होता है)। आपका PAN, बैंक खाता, वेतन व टैक्स का डेटा सिर्फ आपके फोन में ही सुरक्षित रहता है। |
 | 📄 **Exact A4 GA55A & Tax PDF** | बिल्कुल आधिकारिक Excel फॉर्मेट जैसा **A4 Landscape GA55A** (26 कॉलम + TOTAL) और **A4 Portrait Tax (New Regime)** (Row 1–39) प्रिंट/PDF लेआउट, साइन व DDO सील की पर्याप्त जगह के साथ। |
 | 🧮 **सटीक ऑटो कैलकुलेशन** | 7th CPC (`July` / `January` / `FixPay`), ऑटो **DA%** (Mar–Apr `58%`, May–Oct `60%`, Nov–Feb `63%` — बदलने योग्य), **GPF/GPF 2004**, **RGHS**, **SI**, **GIS**, **हितकारी निधि**, **DA Arrear**, **Surrender** और **Bonus** की ऑटो गणना। |
 | 💰 **New Tax Regime FY 2026-27** | `0–4L–8L–12L–16L–20L–24L+` स्लैब, धारा 288A राउंडिंग, **धारा 87(A) Rebate / Marginal Relief (115BAC 1A)**, 4% उपकर, धारा 89 राहत और **लाल रंग में साफ Income Tax Payable**। |
@@ -44,18 +49,25 @@
 
 ## 📖 App कैसे Use करें? (Step-by-Step Guide)
 
+### ⚡ तरीका 1 (सबसे तेज़): IFMS 3.0 GA55A PDF अपलोड करके
+1. `Employees` टैब में सबसे ऊपर **`IFMS 3.0 GA55A PDF से Auto-Fill करें`** (या किसी मौजूदा कर्मचारी के `Master` टैब में **`IFMS 3.0 GA55A PDF अपलोड करके Auto-Fill करें`**) बटन दबाएँ।
+2. अपने फोन से IFMS 3.0 की **GA55A PDF** फाइल चुनें।
+3. स्क्रीन पर **IFMS Preview पॉपअप** खुलेगा जिसमें कुल **Gross, Deductions, Net Payment** व किसी भी अंतर/अस्थायी बिल का नोट दिखेगा।
+4. **`शीट में Auto-Fill करें`** पर क्लिक करते ही पूरा डेटा GA55A शीट में भर जाएगा और ऊपर Cross-Check Note कार्ड दिखेगा।
+
 ### Step 1: `Employees` टैब (कर्मचारी चुनें या जोड़ें)
-- ऐप खोलने पर आपको एक सैंपल प्रोफाइल दिखेगा।
-- **नया कर्मचारी जोड़ने** के लिए नीचे **`+ नया कार्मिक (New)`** बटन दबाएँ (या किसी प्रोफाइल पर **Copy** आइकन दबाकर डुप्लीकेट बनाएँ)।
+- ऐप खोलने पर सैंपल प्रोफाइल दिखेगा।
+- **नया कर्मचारी जोड़ने** के लिए नीचे **`नया कार्मिक (New)`** दबाएँ (या किसी प्रोफाइल पर **Copy** आइकन से डुप्लीकेट बनाएँ)।
 
-### Step 2: `Master` टैब (मूल जानकारी भरें)
-- कार्यालय का नाम, TAN, DDO नाम, कार्मिक का नाम, पद, **Pay Level (`L-1`–`L-24`)**, PAN, बैंक खाता, SI/GPF नंबर भरें।
-- **मार्च 2026 का मूल वेतन**, वेतन वृद्धि माह (`July`/`January`/`FixPay`), HRA %, SI, LIC, GIS, Surrender और Bonus चुनें।
-- नीचे **`GA55A शीट Auto-Fill करें और देखें`** बटन दबाएँ — पूरे 12 महीनों का वेतन और Arrear अपने आप भर जाएगा!
+### Step 2: `Master` टैब (मूल जानकारी और Checkbox Auto-Fill)
+- कार्यालय का नाम, TAN, DDO नाम, कार्मिक का नाम, पद, **Pay Level (`L-1`–`L-24`)**, PAN, बैंक खाता, SI/GPF नंबर, मार्च 2026 का मूल वेतन, वेतन वृद्धि माह (`July`/`January`/`FixPay`), HRA %, SI, LIC, GIS, Surrender व Bonus भरें।
+- नीचे **`GA55A शीट Auto-Fill करें और देखें`** दबाने पर:
+  - यदि GA55A में पहले से डेटा है, तो पहले **Auto-Fill बदलाव समीक्षा पॉपअप** खुलेगा।
+  - इसमें हर बदलने वाले महीने के सामने **Checkbox (`✔`)** लगा रहेगा — जिसे नहीं बदलना हो उसका टिक हटा दें (PDF वाला GPF अपने आप सुरक्षित रहता है)।
 
-### Step 3: `GA55A` टैब (IFMS 3.0 से मिलान एवं एडिट)
-- IFMS 3.0 के GA-55 से मिलान करके किसी भी महीने पर टैप करके वैल्यू एडिट कर सकते हैं।
-- समय बचाने के लिए ऊपर दिए गए शॉर्टकट बटन उपयोग करें:
+### Step 3: `GA55A` टैब (Fixed Header के साथ मिलान एवं एडिट)
+- **Month कॉलम** और **शीर्ष हेडर** स्क्रॉल करते समय स्थिर रहते हैं। किसी भी रो पर टैप करके वैल्यू एडिट कर सकते हैं।
+- त्वरित टूल बटन:
   - **`12 माह TDS`** — पूरे साल का मासिक TDS एक साथ भरें।
   - **`12 माह GPF/2004`** — पूरे साल का मासिक GPF एक साथ सेट करें।
   - **`Bill / TV No-Date`** — एक ही विंडो में सभी महीनों के बिल/टीवी नंबर और तारीख भरें।
