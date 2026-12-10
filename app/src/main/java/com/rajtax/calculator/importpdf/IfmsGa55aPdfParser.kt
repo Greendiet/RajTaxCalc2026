@@ -244,20 +244,28 @@ object IfmsGa55aPdfParser {
             val billNo = billHdrs.getOrNull(1)?.xStart
             val billDate = billHdrs.getOrNull(2)?.xStart
                 ?: hdrTokens.firstOrNull { it.text.equals("Date", ignoreCase = true) }?.xStart
-            val allowStart = headerCandidate.xStart - 10f
             val gross = hdrTokens.firstOrNull { it.text.equals("Gross", ignoreCase = true) }?.xStart
             val ded = hdrTokens.firstOrNull { it.text.contains("Deductions", ignoreCase = true) && !it.text.equals("Deductions", ignoreCase = true) }?.xStart
                 ?: hdrTokens.firstOrNull { it.text.contains("Deductions", ignoreCase = true) }?.xStart
             val totalDed = hdrTokens.lastOrNull { it.text.equals("Total", ignoreCase = true) }?.xStart
             val net = hdrTokens.lastOrNull { it.text.equals("Net", ignoreCase = true) }?.xStart
 
+            val billDateVal = billDate ?: (pageW * 0.240f)
+            val grossVal = gross ?: (pageW * 0.560f)
+            val allowTokenStart = headerCandidate.xStart - 10f
+            val safeAllowancesX = minOf(allowTokenStart, billDateVal + 52f)
+                .coerceAtLeast(billDateVal + 24f)
+            val dedTokenStart = (ded ?: (pageW * 0.610f)) - 4f
+            val safeDeductionsX = minOf(dedTokenStart, grossVal + 52f)
+                .coerceAtLeast(grossVal + 28f)
+
             return ColumnBounds(
                 billTypeX = (billType ?: (pageW * 0.105f)) - 15f,
                 billNoX = (billNo ?: (pageW * 0.165f)) - 12f,
-                billDateX = (billDate ?: (pageW * 0.240f)) - 14f,
-                allowancesX = allowStart.coerceAtLeast((billDate ?: (pageW * 0.240f)) + 20f),
-                grossX = (gross ?: (pageW * 0.560f)) - 14f,
-                deductionsX = (ded ?: (pageW * 0.610f)) - 4f,
+                billDateX = billDateVal - 14f,
+                allowancesX = safeAllowancesX,
+                grossX = grossVal - 14f,
+                deductionsX = safeDeductionsX,
                 totalDedX = (totalDed ?: (pageW * 0.855f)) - 16f,
                 netX = (net ?: (pageW * 0.915f)) - 16f
             )
