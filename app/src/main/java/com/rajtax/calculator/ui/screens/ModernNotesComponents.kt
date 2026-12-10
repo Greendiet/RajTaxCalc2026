@@ -35,6 +35,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -74,7 +76,10 @@ data class StructuredNoteData(
 )
 
 data class RowChangeDiff(
+    val rowIndex: Int,
     val rowLabel: String,
+    val oldRow: Ga55aRow,
+    val newRow: Ga55aRow,
     val changes: List<String>
 )
 
@@ -117,7 +122,15 @@ fun buildAutoFillDiff(
         if (o.otherDeduction != n.otherDeduction) changes.add("Other Ded: ₹${fmt(o.otherDeduction)} → ₹${fmt(n.otherDeduction)}")
         if (o.incomeTaxTds != n.incomeTaxTds) changes.add("TDS: ₹${fmt(o.incomeTaxTds)} → ₹${fmt(n.incomeTaxTds)}")
         if (changes.isNotEmpty()) {
-            diffs.add(RowChangeDiff(n.label.replace("\n", " "), changes))
+            diffs.add(
+                RowChangeDiff(
+                    rowIndex = n.rowIndex,
+                    rowLabel = n.label.replace("\n", " "),
+                    oldRow = o,
+                    newRow = n,
+                    changes = changes
+                )
+            )
         }
     }
 
@@ -286,10 +299,19 @@ fun IfmsImportPreviewDialog(
 @Composable
 fun AutoFillDiffConfirmDialog(
     diff: AutoFillDiffNote,
-    onConfirmApply: () -> Unit,
+    onConfirmApply: (Set<Int>) -> Unit,
     onKeepExisting: () -> Unit
 ) {
     val fmt = IndianFormat::format
+    var selectedIndices by remember(diff) {
+        mutableStateOf(diff.rowDiffs.map { it.rowIndex }.toSet())
+    }
+    val selectedDiffs = diff.rowDiffs.filter { it.rowIndex in selectedIndices }
+    val effNewGross = diff.oldGross + selectedDiffs.sumOf { it.newRow.grossSalary - it.oldRow.grossSalary }
+    val effNewDed = diff.oldDed + selectedDiffs.sumOf { it.newRow.totalDeduction - it.oldRow.totalDeduction }
+    val effNewNet = diff.oldNet + selectedDiffs.sumOf { it.newRow.netPayment - it.oldRow.netPayment }
+    val allSelected = selectedIndices.size == diff.rowDiffs.size
+
     Dialog(
         onDismissRequest = onKeepExisting,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -370,17 +392,17 @@ fun AutoFillDiffConfirmDialog(
                             CompareTotalRow(
                                 label = "Gross Salary",
                                 oldVal = "₹${fmt(diff.oldGross)}",
-                                newVal = "₹${fmt(diff.newGross)}"
+                                newVal = "₹${fmt(effNewGross)}"
                             )
                             CompareTotalRow(
                                 label = "Total Deduction",
                                 oldVal = "₹${fmt(diff.oldDed)}",
-                                newVal = "₹${fmt(diff.newDed)}"
+                                newVal = "₹${fmt(effNewDed)}"
                             )
                             CompareTotalRow(
                                 label = "Net Payment",
                                 oldVal = "₹${fmt(diff.oldNet)}",
-                                newVal = "₹${fmt(diff.newNet)}"
+                                newVal = "₹${fmt(effNewNet)}"
                             )
                         }
                     }
@@ -413,34 +435,113 @@ fun AutoFillDiffConfirmDialog(
                         }
                     }
 
-                    Text(
-                        text = "बदलने वाली पंक्तियाँ (${diff.rowDiffs.size}):",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = Color(0xFF0F2D6B)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "बदलने वाली पंक्तियाँ (${selectedIndices.size}/${diff.rowDiffs.size} चयनित)",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = Color(0xFF0F2D6B)
+                            )
+                            Text(
+                                text = "जिसे नहीं बदलना हो उसका ✔ टिक हटा दें",
+                                fontSize = 11.sp,
+                                color = Color(0xFF64748B)
+                            )
+                        }
+                        Surface(
+                            color = Color(0xFFEFF6FF),
+                            shape = RoundedCornerShape(20.dp),
+                            border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+                            modifier = Modifier.clickable {
+                                selectedIndices = if (allSelected) {
+                                    emptySet()
+                                } else {
+                                    diff.rowDiffs.map { it.rowIndex }.toSet()
+                                }
+                            }
+                        ) {
+                            Text(
+                                text = if (allSelected) "सभी हटाएँ" else "सभी चुनें",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF1D4ED8),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
 
                     diff.rowDiffs.forEach { rowDiff ->
+                        val isChecked = rowDiff.rowIndex in selectedIndices
+                        val toggleRow = {
+                            selectedIndices = if (isChecked) {
+                                selectedIndices - rowDiff.rowIndex
+                            } else {
+                                selectedIndices + rowDiff.rowIndex
+                            }
+                        }
                         Surface(
-                            color = Color(0xFFFFFBEB),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                            modifier = Modifier.fillMaxWidth()
+                            color = if (isChecked) Color(0xFFFFFBEB) else Color(0xFFF8FAFC),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(
+                                width = if (isChecked) 1.3.dp else 1.dp,
+                                color = if (isChecked) Color(0xFFF59E0B) else Color(0xFFCBD5E1)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { toggleRow() }
                         ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(
-                                    text = rowDiff.rowLabel,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.5.sp,
-                                    color = Color(0xFF92400E)
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                rowDiff.changes.forEach { ch ->
-                                    Text(
-                                        text = "• $ch",
-                                        fontSize = 11.5.sp,
-                                        color = Color(0xFF334155)
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                modifier = Modifier.padding(start = 4.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)
+                            ) {
+                                Checkbox(
+                                    checked = isChecked,
+                                    onCheckedChange = { toggleRow() },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = Color(0xFF0F2D6B),
+                                        uncheckedColor = Color(0xFF94A3B8),
+                                        checkmarkColor = Color.White
                                     )
+                                )
+                                Column(modifier = Modifier.weight(1f).padding(top = 4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = rowDiff.rowLabel,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.5.sp,
+                                            color = if (isChecked) Color(0xFF92400E) else Color(0xFF64748B)
+                                        )
+                                        Surface(
+                                            color = if (isChecked) Color(0xFFDBEAFE) else Color(0xFFE2E8F0),
+                                            shape = RoundedCornerShape(20.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isChecked) "अपडेट होगा" else "पुराना ही रहेगा",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isChecked) Color(0xFF1E40AF) else Color(0xFF475569),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    rowDiff.changes.forEach { ch ->
+                                        Text(
+                                            text = "• $ch",
+                                            fontSize = 11.5.sp,
+                                            color = if (isChecked) Color(0xFF334155) else Color(0xFF94A3B8)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -453,7 +554,7 @@ fun AutoFillDiffConfirmDialog(
                             bg = Color(0xFFEFF6FF),
                             border = Color(0xFFBFDBFE),
                             accent = Color(0xFF1D4ED8),
-                            items = listOf("यदि आप PDF वाला असली डेटा (जैसे DA, GPF, Other Deduction) सुरक्षित रखना चाहते हैं, तो 'पुराना/PDF डेटा रखें' चुनें।")
+                            items = listOf("जिन महीनों का ✔ टिक आप हटा देंगे, उनका PDF वाला डेटा बिल्कुल नहीं बदलेगा।")
                         )
                     }
                 }
@@ -476,13 +577,19 @@ fun AutoFillDiffConfirmDialog(
                         )
                     }
                     Button(
-                        onClick = onConfirmApply,
+                        onClick = { onConfirmApply(selectedIndices) },
+                        enabled = selectedIndices.isNotEmpty(),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F2D6B)),
-                        modifier = Modifier.weight(1.3f).height(48.dp)
+                        modifier = Modifier.weight(1.35f).height(48.dp)
                     ) {
                         Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text(" बदलाव लागू करें", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        val btnText = when {
+                            selectedIndices.isEmpty() -> " कोई चयन नहीं"
+                            allSelected -> " सभी (${selectedIndices.size}) लागू करें"
+                            else -> " चयनित (${selectedIndices.size}) लागू करें"
+                        }
+                        Text(btnText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

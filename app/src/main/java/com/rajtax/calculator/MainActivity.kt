@@ -541,10 +541,10 @@ class MainActivity : ComponentActivity() {
                 pendingAutoFillDiff?.let { (masterToApply, diff) ->
                     AutoFillDiffConfirmDialog(
                         diff = diff,
-                        onConfirmApply = {
-                            vm.applyAutoFillFromMaster(masterToApply, diff)
+                        onConfirmApply = { selectedIndices ->
+                            vm.applyAutoFillFromMaster(masterToApply, diff, selectedIndices)
                             pendingAutoFillDiff = null
-                            Toast.makeText(context, "Auto-Fill अपडेट लागू हो गया!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "चयनित Auto-Fill अपडेट लागू हो गया!", Toast.LENGTH_SHORT).show()
                             coroutineScope.launch { pagerState.animateScrollToPage(2) }
                         },
                         onKeepExisting = {

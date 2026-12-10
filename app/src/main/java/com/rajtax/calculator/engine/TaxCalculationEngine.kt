@@ -258,6 +258,30 @@ object TaxCalculationEngine {
     }
 
     /**
+     * Applies Auto-Fill selectively: rows whose index is in [changedRowIndices] stay at their
+     * existing values if the user unchecked them from [selectedRowIndices].
+     */
+    fun mergeSelectiveAutoFillRows(
+        existingRows: List<Ga55aRow>,
+        generatedRows: List<Ga55aRow>,
+        changedRowIndices: Set<Int>,
+        selectedRowIndices: Set<Int>
+    ): List<Ga55aRow> {
+        val existingByIdx = existingRows.associateBy { it.rowIndex }
+        return generatedRows.map { candidate ->
+            val oldRow = existingByIdx[candidate.rowIndex]
+            if (oldRow != null &&
+                candidate.rowIndex in changedRowIndices &&
+                candidate.rowIndex !in selectedRowIndices
+            ) {
+                oldRow
+            } else {
+                candidate
+            }
+        }
+    }
+
+    /**
      * Excel ROUND(value, -1): round to nearest 10 (half away from zero).
      */
     fun roundToNearestTen(value: Long): Long {

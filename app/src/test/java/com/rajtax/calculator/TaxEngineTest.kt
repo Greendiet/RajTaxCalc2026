@@ -154,4 +154,26 @@ class TaxEngineTest {
         val regeneratedManual = TaxCalculationEngine.generateGa55aRows(manualMaster, existingPdfRows)
         assertEquals(2100L, regeneratedManual[0].gpf)
     }
+
+    @Test
+    fun mergeSelectiveAutoFillRows_keepsUntickedRowsUnchanged() {
+        val oldRows = listOf(
+            com.rajtax.calculator.model.Ga55aRow(0, 3, "Mar/2026", basicPay = 35800L, da = 20000L, gpf = 5000L),
+            com.rajtax.calculator.model.Ga55aRow(1, 4, "Apr/2026", basicPay = 35800L, da = 20000L, gpf = 5000L)
+        )
+        val newRows = listOf(
+            com.rajtax.calculator.model.Ga55aRow(0, 3, "Mar/2026", basicPay = 35800L, da = 20764L, gpf = 5000L),
+            com.rajtax.calculator.model.Ga55aRow(1, 4, "Apr/2026", basicPay = 35800L, da = 20764L, gpf = 5000L)
+        )
+
+        // User unticks row 0 (keeps old DA 20000) and keeps row 1 checked (updates DA to 20764)
+        val merged = TaxCalculationEngine.mergeSelectiveAutoFillRows(
+            existingRows = oldRows,
+            generatedRows = newRows,
+            changedRowIndices = setOf(0, 1),
+            selectedRowIndices = setOf(1)
+        )
+        assertEquals(20000L, merged[0].da)
+        assertEquals(20764L, merged[1].da)
+    }
 }

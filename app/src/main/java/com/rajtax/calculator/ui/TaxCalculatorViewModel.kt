@@ -187,23 +187,51 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
         return if (diff.hasChanges) diff else null
     }
 
-    fun applyAutoFillFromMaster(newMaster: MasterData, diff: AutoFillDiffNote) {
-        updateMaster(newMaster, regenerateGa55a = true)
+    fun applyAutoFillFromMaster(
+        newMaster: MasterData,
+        diff: AutoFillDiffNote,
+        selectedRowIndices: Set<Int>
+    ) {
+        val current = _currentBundle.value ?: return
+        val generated = TaxCalculationEngine.generateGa55aRows(newMaster, current.rows)
+        val changedIndices = diff.rowDiffs.map { it.rowIndex }.toSet()
+        val mergedRows = TaxCalculationEngine.mergeSelectiveAutoFillRows(
+            existingRows = current.rows,
+            generatedRows = generated,
+            changedRowIndices = changedIndices,
+            selectedRowIndices = selectedRowIndices
+        )
+        persistAndEmit(current.copy(master = newMaster, rows = mergedRows))
+
+        val appliedDiffs = diff.rowDiffs.filter { it.rowIndex in selectedRowIndices }
+        val skippedDiffs = diff.rowDiffs.filter { it.rowIndex !in selectedRowIndices }
+        val effGross = diff.oldGross + appliedDiffs.sumOf { it.newRow.grossSalary - it.oldRow.grossSalary }
+        val effDed = diff.oldDed + appliedDiffs.sumOf { it.newRow.totalDeduction - it.oldRow.totalDeduction }
+        val effNet = diff.oldNet + appliedDiffs.sumOf { it.newRow.netPayment - it.oldRow.netPayment }
+
         val fmt = IndianFormat::format
+        val infoList = mutableListOf<String>()
+        if (skippedDiffs.isNotEmpty()) {
+            infoList.add("बिना बदलाव (Unticked): ${skippedDiffs.joinToString(", ") { it.rowLabel }} का पुराना डेटा ही रखा गया।")
+        }
+        if (diff.sourceFromIfmsPdf) {
+            infoList.add("PDF वाली GPF / GPF 2004 राशि Auto-Fill में भी यथावत सुरक्षित रखी गई है।")
+            infoList.add("पहले IFMS PDF से भरा गया चयनित डेटा नए Auto-Fill से अपडेट किया गया है — कृपया मिलान कर लें।")
+        }
+
         _lastImportNote.value = StructuredNoteData(
             title = "GA55A Auto-Fill बदलाव नोट",
-            isWarning = diff.rowDiffs.isNotEmpty(),
-            headline = "Master से Auto-Fill करने पर ${diff.rowDiffs.size} पंक्तियों में बदलाव हुआ",
-            grossText = "₹${fmt(diff.newGross)}",
-            dedText = "₹${fmt(diff.newDed)}",
-            netText = "₹${fmt(diff.newNet)}",
-            warnings = diff.rowDiffs.map { "${it.rowLabel}: ${it.changes.joinToString(", ")}" },
-            infoNotes = if (diff.sourceFromIfmsPdf) {
-                listOf(
-                    "PDF वाली GPF / GPF 2004 राशि Auto-Fill में भी यथावत सुरक्षित रखी गई है।",
-                    "पहले IFMS PDF से भरा गया अन्य डेटा नए Auto-Fill से अपडेट किया गया है — कृपया मिलान कर लें।"
-                )
-            } else emptyList()
+            isWarning = appliedDiffs.isNotEmpty(),
+            headline = if (skippedDiffs.isEmpty()) {
+                "Master से Auto-Fill करने पर ${appliedDiffs.size} पंक्तियों में बदलाव हुआ"
+            } else {
+                "${appliedDiffs.size} पंक्तियाँ अपडेट हुईं (${skippedDiffs.size} पुरानी ही रखी गईं)"
+            },
+            grossText = "₹${fmt(effGross)}",
+            dedText = "₹${fmt(effDed)}",
+            netText = "₹${fmt(effNet)}",
+            warnings = appliedDiffs.map { "${it.rowLabel}: ${it.changes.joinToString(", ")}" },
+            infoNotes = infoList
         )
         currentFromIfmsPdf = newMaster.importedFromPdf
     }
