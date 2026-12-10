@@ -7,6 +7,7 @@ import com.rajtax.calculator.data.AppDatabase
 import com.rajtax.calculator.data.EmployeeProfileBundle
 import com.rajtax.calculator.data.EmployeeProfileEntity
 import com.rajtax.calculator.data.ProfileJsonSerializer
+import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.engine.TaxCalculationEngine
 import com.rajtax.calculator.importpdf.IfmsImportResult
 import com.rajtax.calculator.model.Ga55aHeadings
@@ -14,6 +15,10 @@ import com.rajtax.calculator.model.Ga55aRow
 import com.rajtax.calculator.model.IncomeDeductionInputs
 import com.rajtax.calculator.model.MasterData
 import com.rajtax.calculator.model.TaxComputationResult
+import com.rajtax.calculator.ui.screens.AutoFillDiffNote
+import com.rajtax.calculator.ui.screens.StructuredNoteData
+import com.rajtax.calculator.ui.screens.buildAutoFillDiff
+import com.rajtax.calculator.ui.screens.toStructuredNote
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -43,11 +48,13 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
     private val _taxResult = MutableStateFlow<TaxComputationResult?>(null)
     val taxResult: StateFlow<TaxComputationResult?> = _taxResult.asStateFlow()
 
-    private val _lastImportSummaryNote = MutableStateFlow<String?>(null)
-    val lastImportSummaryNote: StateFlow<String?> = _lastImportSummaryNote.asStateFlow()
+    private val _lastImportNote = MutableStateFlow<StructuredNoteData?>(null)
+    val lastImportNote: StateFlow<StructuredNoteData?> = _lastImportNote.asStateFlow()
+
+    private var currentFromIfmsPdf: Boolean = false
 
     fun dismissImportSummaryNote() {
-        _lastImportSummaryNote.value = null
+        _lastImportNote.value = null
     }
 
     init {
@@ -83,6 +90,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
             TaxCalculationEngine.generateGa55aRows(bundle.master)
         }
         val normalized = bundle.copy(rows = rows)
+        currentFromIfmsPdf = false
         _currentBundle.value = normalized
         _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(rows, normalized.deductions)
     }
@@ -169,8 +177,36 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
         persistAndEmit(current.copy(deductions = newDeductions))
     }
 
+    fun previewAutoFillDiff(newMaster: MasterData): AutoFillDiffNote? {
+        val current = _currentBundle.value ?: return null
+        val oldGross = current.rows.sumOf { it.grossSalary }
+        if (oldGross <= 0L) return null
+        val newRows = TaxCalculationEngine.generateGa55aRows(newMaster, current.rows)
+        val diff = buildAutoFillDiff(current.rows, newRows, currentFromIfmsPdf)
+        return if (diff.hasChanges) diff else null
+    }
+
+    fun applyAutoFillFromMaster(newMaster: MasterData, diff: AutoFillDiffNote) {
+        updateMaster(newMaster, regenerateGa55a = true)
+        val fmt = IndianFormat::format
+        _lastImportNote.value = StructuredNoteData(
+            title = "GA55A Auto-Fill बदलाव नोट",
+            isWarning = diff.rowDiffs.isNotEmpty(),
+            headline = "Master से Auto-Fill करने पर ${diff.rowDiffs.size} पंक्तियों में बदलाव हुआ",
+            grossText = "₹${fmt(diff.newGross)}",
+            dedText = "₹${fmt(diff.newDed)}",
+            netText = "₹${fmt(diff.newNet)}",
+            warnings = diff.rowDiffs.map { "${it.rowLabel}: ${it.changes.joinToString(", ")}" },
+            infoNotes = if (diff.sourceFromIfmsPdf) {
+                listOf("पहले IFMS PDF से भरा गया डेटा नए Auto-Fill से अपडेट किया गया है — कृपया मिलान कर लें।")
+            } else emptyList()
+        )
+        currentFromIfmsPdf = false
+    }
+
     fun applyIfmsImport(result: IfmsImportResult, asNewEmployee: Boolean) {
-        _lastImportSummaryNote.value = result.buildSummaryBannerText()
+        currentFromIfmsPdf = true
+        _lastImportNote.value = result.toStructuredNote()
         if (asNewEmployee || _currentBundle.value == null) {
             val fresh = result.bundle.copy(id = 0L, updatedAt = System.currentTimeMillis())
             viewModelScope.launch {

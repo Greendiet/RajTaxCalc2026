@@ -62,7 +62,7 @@ import com.rajtax.calculator.model.Ga55aRow
 fun Ga55aScreen(
     rows: List<Ga55aRow>,
     headings: Ga55aHeadings,
-    importSummaryNote: String? = null,
+    importNote: StructuredNoteData? = null,
     onDismissImportNote: () -> Unit = {},
     onUpdateRow: (Ga55aRow) -> Unit,
     onUpdateBillInfos: (Map<Int, String>) -> Unit,
@@ -135,44 +135,12 @@ fun Ga55aScreen(
                 }
             }
         }
-        if (!importSummaryNote.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (importSummaryNote.contains("⚠️")) Color(0xFFFFF7ED) else Color(0xFFF0FDF4)
-                ),
-                border = BorderStroke(
-                    1.dp,
-                    if (importSummaryNote.contains("⚠️")) Color(0xFFFDBA74) else Color(0xFF86EFAC)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "PDF Import Cross-Check Note",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            color = if (importSummaryNote.contains("⚠️")) Color(0xFF9A3412) else Color(0xFF166534)
-                        )
-                        TextButton(
-                            onClick = onDismissImportNote,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                        ) { Text("बंद करें", fontSize = 11.sp) }
-                    }
-                    Text(
-                        text = importSummaryNote,
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp,
-                        color = Color(0xFF1E293B)
-                    )
-                }
-            }
+        if (importNote != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            CompactCrossCheckNoteBanner(
+                note = importNote,
+                onDismiss = onDismissImportNote
+            )
         }
         Text(
             text = "किसी भी पंक्ति (Row) पर टैप करके एडिट करें • ऊपर-नीचे व दाएँ-बाएँ स्क्रॉल करें",

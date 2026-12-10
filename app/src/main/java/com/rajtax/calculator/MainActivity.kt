@@ -29,7 +29,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Badge
@@ -67,14 +66,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.importpdf.IfmsGa55aPdfParser
 import com.rajtax.calculator.importpdf.IfmsImportResult
+import com.rajtax.calculator.model.MasterData
 import com.rajtax.calculator.print.PdfReportGenerator
 import com.rajtax.calculator.print.ReportPrinter
 import com.rajtax.calculator.ui.TaxCalculatorViewModel
+import com.rajtax.calculator.ui.screens.AutoFillDiffConfirmDialog
+import com.rajtax.calculator.ui.screens.AutoFillDiffNote
 import com.rajtax.calculator.ui.screens.EmployeeListScreen
 import com.rajtax.calculator.ui.screens.Ga55aScreen
+import com.rajtax.calculator.ui.screens.IfmsImportPreviewDialog
 import com.rajtax.calculator.ui.screens.IncomeDeductionScreen
 import com.rajtax.calculator.ui.screens.MasterDataScreen
 import com.rajtax.calculator.ui.screens.TaxPreviewScreen
@@ -96,7 +98,7 @@ class MainActivity : ComponentActivity() {
                 val profiles by vm.profiles.collectAsState()
                 val currentBundle by vm.currentBundle.collectAsState()
                 val taxResult by vm.taxResult.collectAsState()
-                val importSummaryNote by vm.lastImportSummaryNote.collectAsState()
+                val importNote by vm.lastImportNote.collectAsState()
 
                 val tabs = listOf(
                     NavTabItem("Employees", Icons.Default.People),
@@ -116,6 +118,7 @@ class MainActivity : ComponentActivity() {
                 var isParsingPdf by remember { mutableStateOf(false) }
                 var importAsNewEmployee by remember { mutableStateOf(true) }
                 var pendingIfmsImport by remember { mutableStateOf<IfmsImportResult?>(null) }
+                var pendingAutoFillDiff by remember { mutableStateOf<Pair<MasterData, AutoFillDiffNote>?>(null) }
 
                 LaunchedEffect(pagerState.settledPage) {
                     val page = pagerState.settledPage
@@ -431,8 +434,14 @@ class MainActivity : ComponentActivity() {
                                         importAsNewEmployee = false
                                         ifmsPdfLauncher.launch(arrayOf("application/pdf"))
                                     },
-                                    onAutoFillAndGoToGa55a = {
-                                        coroutineScope.launch { pagerState.animateScrollToPage(2) }
+                                    onRequestAutoFill = { masterToApply ->
+                                        val diff = vm.previewAutoFillDiff(masterToApply)
+                                        if (diff != null) {
+                                            pendingAutoFillDiff = masterToApply to diff
+                                        } else {
+                                            vm.updateMaster(masterToApply, regenerateGa55a = true)
+                                            coroutineScope.launch { pagerState.animateScrollToPage(2) }
+                                        }
                                     }
                                 )
                             } else EmptySelectionPrompt()
@@ -441,7 +450,7 @@ class MainActivity : ComponentActivity() {
                                 Ga55aScreen(
                                     rows = bundle.rows,
                                     headings = bundle.headings,
-                                    importSummaryNote = importSummaryNote,
+                                    importNote = importNote,
                                     onDismissImportNote = { vm.dismissImportSummaryNote() },
                                     onUpdateRow = { vm.updateGa55aRow(it) },
                                     onUpdateBillInfos = { vm.updateBillInfos(it) },
@@ -516,53 +525,30 @@ class MainActivity : ComponentActivity() {
                 }
 
                 pendingIfmsImport?.let { res ->
-                    val m = res.bundle.master
-                    val summaryText = res.buildSummaryBannerText()
-                    AlertDialog(
-                        onDismissRequest = { pendingIfmsImport = null },
-                        title = {
-                            Text(if (res.hasAnyWarning) "IFMS डेटा मिला (जाँच आवश्यक ⚠️)" else "IFMS GA55A डेटा मिला ✅")
+                    IfmsImportPreviewDialog(
+                        result = res,
+                        onConfirm = {
+                            vm.applyIfmsImport(res, importAsNewEmployee)
+                            pendingIfmsImport = null
+                            Toast.makeText(context, "GA55A डेटा Auto-Fill हो गया!", Toast.LENGTH_SHORT).show()
+                            coroutineScope.launch { pagerState.animateScrollToPage(2) }
                         },
-                        text = {
-                            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                                Text("कार्मिक: ${m.employeeName.ifBlank { "-" }} (${m.payLevel})", fontWeight = FontWeight.Bold)
-                                Text("कार्यालय: ${m.officeName.ifBlank { "-" }}", fontSize = 12.5.sp)
-                                Text("पद: ${m.employeePost.ifBlank { "-" }} | GPF: ${m.gpfNumber.ifBlank { "-" }}", fontSize = 12.5.sp)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text("पढ़ी गई एंट्री: ${res.parsedEntryCount} बिल", fontWeight = FontWeight.SemiBold)
-                                Text("कुल Gross: ₹${IndianFormat.format(res.matchedTotalGross)}", color = Color(0xFF047857), fontWeight = FontWeight.Bold)
-                                Text("कुल Deductions: ₹${IndianFormat.format(res.matchedTotalDeduction)}", color = Color(0xFF1D4ED8), fontWeight = FontWeight.Bold)
-                                Text("कुल Net Payment: ₹${IndianFormat.format(res.matchedTotalNet)}", color = Color(0xFFC00000), fontWeight = FontWeight.Bold)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Surface(
-                                    color = if (res.hasAnyWarning) Color(0xFFFFF7ED) else Color(0xFFF0FDF4),
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, if (res.hasAnyWarning) Color(0xFFFDBA74) else Color(0xFF86EFAC))
-                                ) {
-                                    Text(
-                                        text = summaryText,
-                                        fontSize = 11.5.sp,
-                                        lineHeight = 16.sp,
-                                        color = Color(0xFF1E293B),
-                                        modifier = Modifier.padding(10.dp)
-                                    )
-                                }
-                            }
+                        onDismiss = { pendingIfmsImport = null }
+                    )
+                }
+
+                pendingAutoFillDiff?.let { (masterToApply, diff) ->
+                    AutoFillDiffConfirmDialog(
+                        diff = diff,
+                        onConfirmApply = {
+                            vm.applyAutoFillFromMaster(masterToApply, diff)
+                            pendingAutoFillDiff = null
+                            Toast.makeText(context, "Auto-Fill अपडेट लागू हो गया!", Toast.LENGTH_SHORT).show()
+                            coroutineScope.launch { pagerState.animateScrollToPage(2) }
                         },
-                        confirmButton = {
-                            Button(onClick = {
-                                vm.applyIfmsImport(res, importAsNewEmployee)
-                                pendingIfmsImport = null
-                                Toast.makeText(context, "GA55A डेटा Auto-Fill हो गया!", Toast.LENGTH_SHORT).show()
-                                coroutineScope.launch { pagerState.animateScrollToPage(2) }
-                            }) {
-                                Text("शीट में Auto-Fill करें")
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { pendingIfmsImport = null }) {
-                                Text("Cancel")
-                            }
+                        onKeepExisting = {
+                            pendingAutoFillDiff = null
+                            coroutineScope.launch { pagerState.animateScrollToPage(2) }
                         }
                     )
                 }

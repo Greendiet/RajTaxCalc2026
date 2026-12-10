@@ -42,7 +42,7 @@ fun MasterDataScreen(
     master: MasterData,
     onUpdate: (MasterData, Boolean) -> Unit,
     onImportIfmsPdf: () -> Unit,
-    onAutoFillAndGoToGa55a: () -> Unit
+    onRequestAutoFill: (MasterData) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -220,8 +220,7 @@ fun MasterDataScreen(
         Spacer(modifier = Modifier.height(10.dp))
         Button(
             onClick = {
-                onUpdate(master, true)
-                onAutoFillAndGoToGa55a()
+                onRequestAutoFill(master)
             },
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
