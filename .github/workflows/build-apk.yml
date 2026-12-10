@@ -7,6 +7,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -64,3 +67,23 @@ jobs:
         with:
           name: RajTaxCalc-FY2026-27-Release-APK
           path: app/build/outputs/apk/release/app-release.apk
+
+      - name: Prepare Direct Download APK
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        run: cp app/build/outputs/apk/release/app-release.apk RajTaxCalc-FY2026-27.apk
+
+      - name: Publish Direct APK to GitHub Releases
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: "Raj Tax Calc FY 2026-27 (v1.0.${{ github.run_number }})"
+          make_latest: true
+          body: |
+            ### राजस्थान सरकार शिक्षा विभाग — आयकर गणना प्रपत्र (FY 2026-27)
+            - 100% Offline & Safe (सारी प्रक्रिया डिवाइस पर ही होती है)
+            - Exact A4 GA55A & Tax (New Regime) PDF
+            - Made by Ranu Vaishnav (GPS Kanwarura)
+
+            सीधा APK डाउनलोड करने के लिए नीचे **RajTaxCalc-FY2026-27.apk** पर क्लिक करें।
+          files: RajTaxCalc-FY2026-27.apk
