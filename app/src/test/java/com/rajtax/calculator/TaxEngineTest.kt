@@ -121,4 +121,59 @@ class TaxEngineTest {
         assertEquals("20,33,621", IndianFormat.format(2033621L))
         assertEquals("-1,90,000", IndianFormat.format(-190000L))
     }
+
+    @Test
+    fun autoFill_preservesPdfGpfWhenImportedFromPdf() {
+        val existingPdfRows = listOf(
+            com.rajtax.calculator.model.Ga55aRow(
+                rowIndex = 0, monthNum = 3, label = "Mar/2026",
+                basicPay = 35800L, gpf = 5000L
+            ),
+            com.rajtax.calculator.model.Ga55aRow(
+                rowIndex = 9, monthNum = 12, label = "Dec/2026",
+                basicPay = 0L, gpf = 0L
+            ),
+            com.rajtax.calculator.model.Ga55aRow(
+                rowIndex = 15, monthNum = null, label = "Bonus\n2025-26",
+                isSpecialRow = true, bonus = 6774L, gpf = 2000L
+            )
+        )
+
+        val pdfMaster = MasterData(
+            marchBasicPay = 35800L,
+            incrementMonth = "July",
+            bonusReceived = true,
+            importedFromPdf = true
+        )
+        val regeneratedFromPdf = TaxCalculationEngine.generateGa55aRows(pdfMaster, existingPdfRows)
+        assertEquals(5000L, regeneratedFromPdf[0].gpf)
+        assertEquals(2000L, regeneratedFromPdf[15].gpf)
+        assertEquals(TaxCalculationEngine.calculateGpf(regeneratedFromPdf[9].basicPay), regeneratedFromPdf[9].gpf)
+
+        val manualMaster = pdfMaster.copy(importedFromPdf = false)
+        val regeneratedManual = TaxCalculationEngine.generateGa55aRows(manualMaster, existingPdfRows)
+        assertEquals(2100L, regeneratedManual[0].gpf)
+    }
+
+    @Test
+    fun mergeSelectiveAutoFillRows_keepsUntickedRowsUnchanged() {
+        val oldRows = listOf(
+            com.rajtax.calculator.model.Ga55aRow(0, 3, "Mar/2026", basicPay = 35800L, da = 20000L, gpf = 5000L),
+            com.rajtax.calculator.model.Ga55aRow(1, 4, "Apr/2026", basicPay = 35800L, da = 20000L, gpf = 5000L)
+        )
+        val newRows = listOf(
+            com.rajtax.calculator.model.Ga55aRow(0, 3, "Mar/2026", basicPay = 35800L, da = 20764L, gpf = 5000L),
+            com.rajtax.calculator.model.Ga55aRow(1, 4, "Apr/2026", basicPay = 35800L, da = 20764L, gpf = 5000L)
+        )
+
+        // User unticks row 0 (keeps old DA 20000) and keeps row 1 checked (updates DA to 20764)
+        val merged = TaxCalculationEngine.mergeSelectiveAutoFillRows(
+            existingRows = oldRows,
+            generatedRows = newRows,
+            changedRowIndices = setOf(0, 1),
+            selectedRowIndices = setOf(1)
+        )
+        assertEquals(20000L, merged[0].da)
+        assertEquals(20764L, merged[1].da)
+    }
 }

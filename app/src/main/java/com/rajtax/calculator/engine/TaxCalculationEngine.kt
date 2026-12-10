@@ -94,9 +94,21 @@ object TaxCalculationEngine {
         }
     }
 
+    private fun resolveGpfForAutoFill(
+        master: MasterData,
+        prev: Ga55aRow?,
+        defaultGpf: Long
+    ): Long {
+        // User may opt for higher/custom GPF in IFMS PDF; preserve PDF GPF rows during Auto-Fill.
+        if (master.importedFromPdf && prev != null && (prev.gpf > 0L || prev.grossSalary > 0L)) {
+            return prev.gpf
+        }
+        return defaultGpf
+    }
+
     /**
      * Generates all 20 GA55A rows matching the exact Excel formulas in GA55A sheet.
-     * Existing manual overrides for TDS, loans, allowances, billInfo can optionally be preserved.
+     * Existing manual overrides for TDS, loans, allowances, billInfo (and PDF GPF) can optionally be preserved.
      */
     fun generateGa55aRows(
         master: MasterData,
@@ -120,7 +132,6 @@ object TaxCalculationEngine {
             val da = if (isFixPay) 0L else (runningBasic * daPct / 100.0).roundToLong()
             val hra = if (isFixPay || hraFactor == 0.0) 0L else (runningBasic * hraFactor).roundToLong()
             val si = if (isFixPay) 0L else master.siMonthlyDeduction
-            val gpf = calculateGpf(runningBasic)
             val rghs = calculateRghs(runningBasic)
             val gis = if (monthNum == 4) master.groupInsuranceAccidental else 0L
             val hitkari = if (monthNum == 12 && master.hitkariNidhi) {
@@ -128,6 +139,7 @@ object TaxCalculationEngine {
             } else 0L
 
             val prev = existingByIndex[idx]
+            val gpf = resolveGpfForAutoFill(master, prev, calculateGpf(runningBasic))
             monthlyRows.add(
                 Ga55aRow(
                     rowIndex = idx,
@@ -213,27 +225,28 @@ object TaxCalculationEngine {
         val specialRows = listOf(
             Ga55aRow(
                 rowIndex = 12, monthNum = null, label = "DA Arrear\n1/26 to 4/26", isSpecialRow = true,
-                da = daArrear1To4, gpf = daArrear1To4,
+                da = daArrear1To4, gpf = resolveGpfForAutoFill(master, prev12, daArrear1To4),
                 incomeTaxTds = prev12?.incomeTaxTds ?: 0L, billInfo = prev12?.billInfo ?: ""
             ),
             Ga55aRow(
                 rowIndex = 13, monthNum = null, label = "DA Arrear\n7/26 to 10/26", isSpecialRow = true,
-                da = daArrear7To10, gpf = daArrear7To10,
+                da = daArrear7To10, gpf = resolveGpfForAutoFill(master, prev13, daArrear7To10),
                 incomeTaxTds = prev13?.incomeTaxTds ?: 0L, billInfo = prev13?.billInfo ?: ""
             ),
             Ga55aRow(
                 rowIndex = 14, monthNum = null, label = "Surrender\n2026-27", isSpecialRow = true,
                 basicPay = surrenderBasic, da = surrenderDa,
+                gpf = resolveGpfForAutoFill(master, prev14, 0L),
                 incomeTaxTds = prev14?.incomeTaxTds ?: 0L, billInfo = prev14?.billInfo ?: ""
             ),
             Ga55aRow(
                 rowIndex = 15, monthNum = null, label = "Bonus\n2025-26", isSpecialRow = true,
-                bonus = bonusAmt, gpf = bonusGpf,
+                bonus = bonusAmt, gpf = resolveGpfForAutoFill(master, prev15, bonusGpf),
                 incomeTaxTds = prev15?.incomeTaxTds ?: 0L, billInfo = prev15?.billInfo ?: ""
             ),
             Ga55aRow(
                 rowIndex = 16, monthNum = null, label = "Surrender Arrear", isSpecialRow = true,
-                da = surrenderArrearDa, gpf = surrenderArrearDa,
+                da = surrenderArrearDa, gpf = resolveGpfForAutoFill(master, prev16, surrenderArrearDa),
                 incomeTaxTds = prev16?.incomeTaxTds ?: 0L, billInfo = prev16?.billInfo ?: ""
             ),
             prev17 ?: Ga55aRow(rowIndex = 17, monthNum = null, label = "Salary Arrear", isSpecialRow = true),
@@ -242,6 +255,30 @@ object TaxCalculationEngine {
         )
 
         return monthlyRows + specialRows
+    }
+
+    /**
+     * Applies Auto-Fill selectively: rows whose index is in [changedRowIndices] stay at their
+     * existing values if the user unchecked them from [selectedRowIndices].
+     */
+    fun mergeSelectiveAutoFillRows(
+        existingRows: List<Ga55aRow>,
+        generatedRows: List<Ga55aRow>,
+        changedRowIndices: Set<Int>,
+        selectedRowIndices: Set<Int>
+    ): List<Ga55aRow> {
+        val existingByIdx = existingRows.associateBy { it.rowIndex }
+        return generatedRows.map { candidate ->
+            val oldRow = existingByIdx[candidate.rowIndex]
+            if (oldRow != null &&
+                candidate.rowIndex in changedRowIndices &&
+                candidate.rowIndex !in selectedRowIndices
+            ) {
+                oldRow
+            } else {
+                candidate
+            }
+        }
     }
 
     /**

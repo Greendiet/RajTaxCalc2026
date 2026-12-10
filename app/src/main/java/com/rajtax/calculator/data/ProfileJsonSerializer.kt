@@ -48,6 +48,7 @@ object ProfileJsonSerializer {
             put("daRateMarApr", m.daRateMarApr)
             put("daRateMayOct", m.daRateMayOct)
             put("daRateNovFeb", m.daRateNovFeb)
+            put("importedFromPdf", m.importedFromPdf)
         })
         root.put("headings", JSONObject().apply {
             val h = bundle.headings
@@ -135,7 +136,8 @@ object ProfileJsonSerializer {
             ccaAmount = m.optString("ccaAmount", "NA"),
             daRateMarApr = m.optInt("daRateMarApr", 58),
             daRateMayOct = m.optInt("daRateMayOct", 60),
-            daRateNovFeb = m.optInt("daRateNovFeb", 63)
+            daRateNovFeb = m.optInt("daRateNovFeb", 63),
+            importedFromPdf = m.optBoolean("importedFromPdf", false)
         )
 
         val hObj = root.optJSONObject("headings")

@@ -21,10 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,6 +63,8 @@ import com.rajtax.calculator.model.Ga55aRow
 fun Ga55aScreen(
     rows: List<Ga55aRow>,
     headings: Ga55aHeadings,
+    importNote: StructuredNoteData? = null,
+    onDismissImportNote: () -> Unit = {},
     onUpdateRow: (Ga55aRow) -> Unit,
     onUpdateBillInfos: (Map<Int, String>) -> Unit,
     onUpdateHeadings: (Ga55aHeadings) -> Unit
@@ -74,6 +77,7 @@ fun Ga55aScreen(
     var showHeadingsDialog by remember { mutableStateOf(false) }
 
     val horizScroll = rememberScrollState()
+    val vertScroll = rememberScrollState()
 
     Column(modifier = Modifier.fillMaxSize().padding(10.dp)) {
         Card(
@@ -118,7 +122,7 @@ fun Ga55aScreen(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(" Bill / TV No-Date", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                     FilledTonalButton(
@@ -132,6 +136,13 @@ fun Ga55aScreen(
                     }
                 }
             }
+        }
+        if (importNote != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            CompactCrossCheckNoteBanner(
+                note = importNote,
+                onDismiss = onDismissImportNote
+            )
         }
         Text(
             text = "किसी भी पंक्ति (Row) पर टैप करके एडिट करें • ऊपर-नीचे व दाएँ-बाएँ स्क्रॉल करें",
@@ -148,115 +159,135 @@ fun Ga55aScreen(
                 .weight(1f)
                 .clip(RoundedCornerShape(14.dp))
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .horizontalScroll(horizScroll)
-                    .verticalScroll(rememberScrollState())
-            ) {
-            // Table Header
-            Row(modifier = Modifier.background(Color(0xFFE3ECFA))) {
-                HeaderCell("Month", 114.dp)
-                HeaderCell("Basic Pay", 92.dp)
-                HeaderCell("D.A.", 88.dp)
-                HeaderCell("H.R.A.", 80.dp)
-                HeaderCell("Spl. Pay", 72.dp)
-                HeaderCell("CCA", 68.dp)
-                HeaderCell("Washing\nAllow.", 76.dp)
-                HeaderCell("ROP", 68.dp)
-                HeaderCell("BONUS", 72.dp)
-                HeaderCell(headings.otherAllowanceTitle, 90.dp, Color(0xFF0066CC))
-                HeaderCell("Gross\nSalary", 100.dp, Color(0xFFC00000))
-                HeaderCell("GPF /\n2004", 84.dp)
-                HeaderCell("GPF\nLoan", 76.dp)
-                HeaderCell("SI", 76.dp)
-                HeaderCell("SI Loan\n+ Int", 78.dp)
-                HeaderCell("RGHS", 70.dp)
-                HeaderCell("LIC", 74.dp)
-                HeaderCell("Group Ins.\nAcc.", 80.dp)
-                HeaderCell("Income Tax\n/ TDS", 90.dp)
-                HeaderCell("Hitkari\nNidhi", 72.dp)
-                HeaderCell("CM Corona\nRelief", 80.dp)
-                HeaderCell("Coop.", 70.dp)
-                HeaderCell(headings.otherDeductionTitle, 90.dp, Color(0xFF0066CC))
-                HeaderCell("Total\nDeduction", 96.dp)
-                HeaderCell("Net\nPayment", 100.dp, Color(0xFFC00000))
-                HeaderCell("Bill / TV\nNo - Date", 136.dp)
-            }
-
-            rows.forEach { row ->
-                val displayLabel = when (row.rowIndex) {
-                    15 -> headings.bonusTitle
-                    16 -> headings.surrenderArrearTitle
-                    17 -> headings.salaryArrearTitle
-                    18 -> headings.other1Title
-                    19 -> headings.other2Title
-                    else -> row.label
-                }.replace("\n", " ")
-
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Sticky Top Header Row (Fixed Top-Left Corner + Horizontally Synced Headers)
                 Row(
                     modifier = Modifier
-                        .background(if (row.isSpecialRow) Color(0xFFFFFBF0) else Color.White)
-                        .clickable { editingRow = row }
+                        .fillMaxWidth()
+                        .background(Color(0xFFE3ECFA))
                 ) {
-                    DataCell(displayLabel, 114.dp, bold = true)
-                    DataCell(fmt(row.basicPay), 92.dp)
-                    DataCell(fmt(row.da), 88.dp)
-                    DataCell(fmt(row.hra), 80.dp)
-                    DataCell(fmt(row.splPay), 72.dp)
-                    DataCell(fmt(row.cca), 68.dp)
-                    DataCell(fmt(row.washingAllow), 76.dp)
-                    DataCell(fmt(row.rop), 68.dp)
-                    DataCell(fmt(row.bonus), 72.dp)
-                    DataCell(fmt(row.otherAllowance), 90.dp)
-                    DataCell(fmt(row.grossSalary), 100.dp, bold = true, color = Color(0xFFC00000))
-                    DataCell(fmt(row.gpf), 84.dp)
-                    DataCell(fmt(row.gpfLoan), 76.dp)
-                    DataCell(fmt(row.si), 76.dp)
-                    DataCell(fmt(row.siLoanInt), 78.dp)
-                    DataCell(fmt(row.rghs), 70.dp)
-                    DataCell(fmt(row.lic), 74.dp)
-                    DataCell(fmt(row.groupInsurance), 80.dp)
-                    DataCell(fmt(row.incomeTaxTds), 90.dp, bold = true)
-                    DataCell(fmt(row.hitkariNidhi), 72.dp)
-                    DataCell(fmt(row.cmCoronaRelief), 80.dp)
-                    DataCell(fmt(row.cooperative), 70.dp)
-                    DataCell(fmt(row.otherDeduction), 90.dp)
-                    DataCell(fmt(row.totalDeduction), 96.dp, bold = true)
-                    DataCell(fmt(row.netPayment), 100.dp, bold = true, color = Color(0xFFC00000))
-                    DataCell(row.billInfo, 136.dp)
+                    Box(modifier = Modifier.background(Color(0xFFD6E4FA))) {
+                        HeaderCell("Month", 114.dp)
+                    }
+                    Row(modifier = Modifier.horizontalScroll(horizScroll)) {
+                        HeaderCell("Basic Pay", 92.dp)
+                        HeaderCell("D.A.", 88.dp)
+                        HeaderCell("H.R.A.", 80.dp)
+                        HeaderCell("Spl. Pay", 72.dp)
+                        HeaderCell("CCA", 68.dp)
+                        HeaderCell("Washing\nAllow.", 76.dp)
+                        HeaderCell("ROP", 68.dp)
+                        HeaderCell("BONUS", 72.dp)
+                        HeaderCell(headings.otherAllowanceTitle, 90.dp, Color(0xFF0066CC))
+                        HeaderCell("Gross\nSalary", 100.dp, Color(0xFFC00000))
+                        HeaderCell("GPF /\n2004", 84.dp)
+                        HeaderCell("GPF\nLoan", 76.dp)
+                        HeaderCell("SI", 76.dp)
+                        HeaderCell("SI Loan\n+ Int", 78.dp)
+                        HeaderCell("RGHS", 70.dp)
+                        HeaderCell("LIC", 74.dp)
+                        HeaderCell("Group Ins.\nAcc.", 80.dp)
+                        HeaderCell("Income Tax\n/ TDS", 90.dp)
+                        HeaderCell("Hitkari\nNidhi", 72.dp)
+                        HeaderCell("CM Corona\nRelief", 80.dp)
+                        HeaderCell("Coop.", 70.dp)
+                        HeaderCell(headings.otherDeductionTitle, 90.dp, Color(0xFF0066CC))
+                        HeaderCell("Total\nDeduction", 96.dp)
+                        HeaderCell("Net\nPayment", 100.dp, Color(0xFFC00000))
+                        HeaderCell("Bill / TV\nNo - Date", 136.dp)
+                    }
                 }
-            }
 
-            // Total Row
-            Row(modifier = Modifier.background(Color(0xFFF3F6FA))) {
-                DataCell("TOTAL", 114.dp, bold = true, color = Color(0xFFC00000))
-                DataCell(fmt(rows.sumOf { it.basicPay }), 92.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.da }), 88.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.hra }), 80.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.splPay }), 72.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.cca }), 68.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.washingAllow }), 76.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.rop }), 68.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.bonus }), 72.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.otherAllowance }), 90.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.grossSalary }), 100.dp, bold = true, color = Color(0xFFC00000))
-                DataCell(fmt(rows.sumOf { it.gpf }), 84.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.gpfLoan }), 76.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.si }), 76.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.siLoanInt }), 78.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.rghs }), 70.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.lic }), 74.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.groupInsurance }), 80.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.incomeTaxTds }), 90.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.hitkariNidhi }), 72.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.cmCoronaRelief }), 80.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.cooperative }), 70.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.otherDeduction }), 90.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.totalDeduction }), 96.dp, bold = true)
-                DataCell(fmt(rows.sumOf { it.netPayment }), 100.dp, bold = true, color = Color(0xFFC00000))
-                DataCell("", 136.dp)
-            }
+                // Scrollable Body: Frozen Left Month Column + Synchronized Data Columns
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(vertScroll)
+                ) {
+                    // Frozen Left Column (Month / Special Row Labels + TOTAL)
+                    Column {
+                        rows.forEach { row ->
+                            val displayLabel = resolveDisplayLabel(row, headings)
+                            Box(
+                                modifier = Modifier
+                                    .background(if (row.isSpecialRow) Color(0xFFFFF8E6) else Color(0xFFF8FAFC))
+                                    .clickable { editingRow = row }
+                            ) {
+                                DataCell(displayLabel, 114.dp, bold = true)
+                            }
+                        }
+                        Box(modifier = Modifier.background(Color(0xFFE8EEF8))) {
+                            DataCell("TOTAL", 114.dp, bold = true, color = Color(0xFFC00000))
+                        }
+                    }
+
+                    // Horizontally Scrollable Data Columns
+                    Column(modifier = Modifier.horizontalScroll(horizScroll)) {
+                        rows.forEach { row ->
+                            Row(
+                                modifier = Modifier
+                                    .background(if (row.isSpecialRow) Color(0xFFFFFBF0) else Color.White)
+                                    .clickable { editingRow = row }
+                            ) {
+                                DataCell(fmt(row.basicPay), 92.dp)
+                                DataCell(fmt(row.da), 88.dp)
+                                DataCell(fmt(row.hra), 80.dp)
+                                DataCell(fmt(row.splPay), 72.dp)
+                                DataCell(fmt(row.cca), 68.dp)
+                                DataCell(fmt(row.washingAllow), 76.dp)
+                                DataCell(fmt(row.rop), 68.dp)
+                                DataCell(fmt(row.bonus), 72.dp)
+                                DataCell(fmt(row.otherAllowance), 90.dp)
+                                DataCell(fmt(row.grossSalary), 100.dp, bold = true, color = Color(0xFFC00000))
+                                DataCell(fmt(row.gpf), 84.dp)
+                                DataCell(fmt(row.gpfLoan), 76.dp)
+                                DataCell(fmt(row.si), 76.dp)
+                                DataCell(fmt(row.siLoanInt), 78.dp)
+                                DataCell(fmt(row.rghs), 70.dp)
+                                DataCell(fmt(row.lic), 74.dp)
+                                DataCell(fmt(row.groupInsurance), 80.dp)
+                                DataCell(fmt(row.incomeTaxTds), 90.dp, bold = true)
+                                DataCell(fmt(row.hitkariNidhi), 72.dp)
+                                DataCell(fmt(row.cmCoronaRelief), 80.dp)
+                                DataCell(fmt(row.cooperative), 70.dp)
+                                DataCell(fmt(row.otherDeduction), 90.dp)
+                                DataCell(fmt(row.totalDeduction), 96.dp, bold = true)
+                                DataCell(fmt(row.netPayment), 100.dp, bold = true, color = Color(0xFFC00000))
+                                DataCell(row.billInfo, 136.dp)
+                            }
+                        }
+
+                        // Total Row
+                        Row(modifier = Modifier.background(Color(0xFFF3F6FA))) {
+                            DataCell(fmt(rows.sumOf { it.basicPay }), 92.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.da }), 88.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.hra }), 80.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.splPay }), 72.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.cca }), 68.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.washingAllow }), 76.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.rop }), 68.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.bonus }), 72.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.otherAllowance }), 90.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.grossSalary }), 100.dp, bold = true, color = Color(0xFFC00000))
+                            DataCell(fmt(rows.sumOf { it.gpf }), 84.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.gpfLoan }), 76.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.si }), 76.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.siLoanInt }), 78.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.rghs }), 70.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.lic }), 74.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.groupInsurance }), 80.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.incomeTaxTds }), 90.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.hitkariNidhi }), 72.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.cmCoronaRelief }), 80.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.cooperative }), 70.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.otherDeduction }), 90.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.totalDeduction }), 96.dp, bold = true)
+                            DataCell(fmt(rows.sumOf { it.netPayment }), 100.dp, bold = true, color = Color(0xFFC00000))
+                            DataCell("", 136.dp)
+                        }
+                    }
+                }
             }
         }
     }
@@ -358,6 +389,17 @@ fun Ga55aScreen(
     }
 }
 
+private fun resolveDisplayLabel(row: Ga55aRow, headings: Ga55aHeadings): String {
+    return when (row.rowIndex) {
+        15 -> headings.bonusTitle
+        16 -> headings.surrenderArrearTitle
+        17 -> headings.salaryArrearTitle
+        18 -> headings.other1Title
+        19 -> headings.other2Title
+        else -> row.label
+    }.replace("\n", " ")
+}
+
 @Composable
 private fun HeaderCell(text: String, width: Dp, color: Color = Color(0xFF002060)) {
     Box(
@@ -374,7 +416,9 @@ private fun HeaderCell(text: String, width: Dp, color: Color = Color(0xFF002060)
             fontWeight = FontWeight.Bold,
             color = color,
             textAlign = TextAlign.Center,
-            lineHeight = 14.sp
+            lineHeight = 14.sp,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -400,7 +444,9 @@ private fun DataCell(
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
             color = color,
             textAlign = TextAlign.Center,
-            lineHeight = 14.sp
+            lineHeight = 14.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -520,14 +566,7 @@ private fun QuickBillTvDialog(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 rows.forEachIndexed { idx, r ->
-                    val displayLabel = when (r.rowIndex) {
-                        15 -> headings.bonusTitle
-                        16 -> headings.surrenderArrearTitle
-                        17 -> headings.salaryArrearTitle
-                        18 -> headings.other1Title
-                        19 -> headings.other2Title
-                        else -> r.label
-                    }.replace("\n", " ")
+                    val displayLabel = resolveDisplayLabel(r, headings)
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

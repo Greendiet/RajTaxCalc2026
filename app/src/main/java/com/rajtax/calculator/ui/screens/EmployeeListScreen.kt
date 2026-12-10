@@ -27,7 +27,10 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -64,6 +67,7 @@ fun EmployeeListScreen(
     selectedId: Long?,
     onSelect: (EmployeeProfileBundle) -> Unit,
     onCreateNew: () -> Unit,
+    onImportIfmsPdf: () -> Unit,
     onDuplicate: (EmployeeProfileBundle) -> Unit,
     onDelete: (EmployeeProfileBundle) -> Unit,
     onExportJson: () -> Unit,
@@ -99,6 +103,23 @@ fun EmployeeListScreen(
                 .padding(padding)
                 .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
+            Button(
+                onClick = onImportIfmsPdf,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                contentPadding = PaddingValues(vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(20.dp))
+                Text(
+                    " IFMS 3.0 GA55A PDF से Auto-Fill करें",
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)

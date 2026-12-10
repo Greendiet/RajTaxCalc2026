@@ -7,12 +7,18 @@ import com.rajtax.calculator.data.AppDatabase
 import com.rajtax.calculator.data.EmployeeProfileBundle
 import com.rajtax.calculator.data.EmployeeProfileEntity
 import com.rajtax.calculator.data.ProfileJsonSerializer
+import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.engine.TaxCalculationEngine
+import com.rajtax.calculator.importpdf.IfmsImportResult
 import com.rajtax.calculator.model.Ga55aHeadings
 import com.rajtax.calculator.model.Ga55aRow
 import com.rajtax.calculator.model.IncomeDeductionInputs
 import com.rajtax.calculator.model.MasterData
 import com.rajtax.calculator.model.TaxComputationResult
+import com.rajtax.calculator.ui.screens.AutoFillDiffNote
+import com.rajtax.calculator.ui.screens.StructuredNoteData
+import com.rajtax.calculator.ui.screens.buildAutoFillDiff
+import com.rajtax.calculator.ui.screens.toStructuredNote
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +47,15 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
 
     private val _taxResult = MutableStateFlow<TaxComputationResult?>(null)
     val taxResult: StateFlow<TaxComputationResult?> = _taxResult.asStateFlow()
+
+    private val _lastImportNote = MutableStateFlow<StructuredNoteData?>(null)
+    val lastImportNote: StateFlow<StructuredNoteData?> = _lastImportNote.asStateFlow()
+
+    private var currentFromIfmsPdf: Boolean = false
+
+    fun dismissImportSummaryNote() {
+        _lastImportNote.value = null
+    }
 
     init {
         viewModelScope.launch {
@@ -75,6 +90,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
             TaxCalculationEngine.generateGa55aRows(bundle.master)
         }
         val normalized = bundle.copy(rows = rows)
+        currentFromIfmsPdf = bundle.master.importedFromPdf
         _currentBundle.value = normalized
         _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(rows, normalized.deductions)
     }
@@ -159,6 +175,93 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
     fun updateDeductions(newDeductions: IncomeDeductionInputs) {
         val current = _currentBundle.value ?: return
         persistAndEmit(current.copy(deductions = newDeductions))
+    }
+
+    fun previewAutoFillDiff(newMaster: MasterData): AutoFillDiffNote? {
+        val current = _currentBundle.value ?: return null
+        val oldGross = current.rows.sumOf { it.grossSalary }
+        if (oldGross <= 0L) return null
+        val newRows = TaxCalculationEngine.generateGa55aRows(newMaster, current.rows)
+        val fromPdf = newMaster.importedFromPdf || currentFromIfmsPdf
+        val diff = buildAutoFillDiff(current.rows, newRows, fromPdf)
+        return if (diff.hasChanges) diff else null
+    }
+
+    fun applyAutoFillFromMaster(
+        newMaster: MasterData,
+        diff: AutoFillDiffNote,
+        selectedRowIndices: Set<Int>
+    ) {
+        val current = _currentBundle.value ?: return
+        val generated = TaxCalculationEngine.generateGa55aRows(newMaster, current.rows)
+        val changedIndices = diff.rowDiffs.map { it.rowIndex }.toSet()
+        val mergedRows = TaxCalculationEngine.mergeSelectiveAutoFillRows(
+            existingRows = current.rows,
+            generatedRows = generated,
+            changedRowIndices = changedIndices,
+            selectedRowIndices = selectedRowIndices
+        )
+        persistAndEmit(current.copy(master = newMaster, rows = mergedRows))
+
+        val appliedDiffs = diff.rowDiffs.filter { it.rowIndex in selectedRowIndices }
+        val skippedDiffs = diff.rowDiffs.filter { it.rowIndex !in selectedRowIndices }
+        val effGross = diff.oldGross + appliedDiffs.sumOf { it.newRow.grossSalary - it.oldRow.grossSalary }
+        val effDed = diff.oldDed + appliedDiffs.sumOf { it.newRow.totalDeduction - it.oldRow.totalDeduction }
+        val effNet = diff.oldNet + appliedDiffs.sumOf { it.newRow.netPayment - it.oldRow.netPayment }
+
+        val fmt = IndianFormat::format
+        val infoList = mutableListOf<String>()
+        if (skippedDiffs.isNotEmpty()) {
+            infoList.add("बिना बदलाव (Unticked): ${skippedDiffs.joinToString(", ") { it.rowLabel }} का पुराना डेटा ही रखा गया।")
+        }
+        if (diff.sourceFromIfmsPdf) {
+            infoList.add("PDF वाली GPF / GPF 2004 राशि Auto-Fill में भी यथावत सुरक्षित रखी गई है।")
+            infoList.add("पहले IFMS PDF से भरा गया चयनित डेटा नए Auto-Fill से अपडेट किया गया है — कृपया मिलान कर लें।")
+        }
+
+        _lastImportNote.value = StructuredNoteData(
+            title = "GA55A Auto-Fill बदलाव नोट",
+            isWarning = appliedDiffs.isNotEmpty(),
+            headline = if (skippedDiffs.isEmpty()) {
+                "Master से Auto-Fill करने पर ${appliedDiffs.size} पंक्तियों में बदलाव हुआ"
+            } else {
+                "${appliedDiffs.size} पंक्तियाँ अपडेट हुईं (${skippedDiffs.size} पुरानी ही रखी गईं)"
+            },
+            grossText = "₹${fmt(effGross)}",
+            dedText = "₹${fmt(effDed)}",
+            netText = "₹${fmt(effNet)}",
+            warnings = appliedDiffs.map { "${it.rowLabel}: ${it.changes.joinToString(", ")}" },
+            infoNotes = infoList
+        )
+        currentFromIfmsPdf = newMaster.importedFromPdf
+    }
+
+    fun applyIfmsImport(result: IfmsImportResult, asNewEmployee: Boolean) {
+        currentFromIfmsPdf = true
+        _lastImportNote.value = result.toStructuredNote()
+        if (asNewEmployee || _currentBundle.value == null) {
+            val fresh = result.bundle.copy(id = 0L, updatedAt = System.currentTimeMillis())
+            viewModelScope.launch {
+                val id = saveBundleToDb(fresh)
+                selectBundle(fresh.copy(id = id))
+            }
+        } else {
+            val existing = _currentBundle.value!!
+            val merged = result.bundle.copy(
+                id = existing.id,
+                master = result.bundle.master.copy(
+                    officeName = result.bundle.master.officeName.ifBlank { existing.master.officeName },
+                    officeTan = result.bundle.master.officeTan.ifBlank { existing.master.officeTan },
+                    ddoName = result.bundle.master.ddoName.ifBlank { existing.master.ddoName },
+                    pan = result.bundle.master.pan.ifBlank { existing.master.pan },
+                    bankAccount = result.bundle.master.bankAccount.ifBlank { existing.master.bankAccount },
+                    siNumber = result.bundle.master.siNumber.ifBlank { existing.master.siNumber },
+                    mobileNo = result.bundle.master.mobileNo.ifBlank { existing.master.mobileNo }
+                ),
+                updatedAt = System.currentTimeMillis()
+            )
+            persistAndEmit(merged)
+        }
     }
 
     fun exportAllBackupJson(): String {

@@ -27,7 +27,8 @@ data class MasterData(
     // Configurable DA% (default matches FY 2026-27 Excel utility)
     val daRateMarApr: Int = 58,
     val daRateMayOct: Int = 60,
-    val daRateNovFeb: Int = 63
+    val daRateNovFeb: Int = 63,
+    val importedFromPdf: Boolean = false
 )
 
 data class Ga55aRow(
