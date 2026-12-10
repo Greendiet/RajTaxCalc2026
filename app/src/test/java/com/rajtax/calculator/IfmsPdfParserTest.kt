@@ -21,7 +21,7 @@ class IfmsPdfParserTest {
 
         // Simulate exact Page 1 + Page 2 column X/Y tokens from the uploaded IFMS 3.0 GA55A PDF
         val p1 = mutableListOf<PdfWordToken>()
-        // Page 1 header row at y=160..170 on page width 842
+        // Simulate centered Allowances / Deductions headers WITHOUT leading dashes (just like PDFBox splitting dashes)
         p1 += listOf(
             PdfWordToken(0, 25f, 65f, 160f, "Pay"),
             PdfWordToken(0, 68f, 95f, 160f, "Month"),
@@ -31,11 +31,11 @@ class IfmsPdfParserTest {
             PdfWordToken(0, 172f, 190f, 160f, "No."),
             PdfWordToken(0, 210f, 230f, 160f, "Bill"),
             PdfWordToken(0, 232f, 252f, 160f, "Date"),
-            PdfWordToken(0, 270f, 440f, 160f, "---Allowances---"),
-            PdfWordToken(0, 470f, 505f, 160f, "Gross"),
-            PdfWordToken(0, 530f, 700f, 160f, "---Deductions---"),
-            PdfWordToken(0, 730f, 758f, 160f, "Total"),
-            PdfWordToken(0, 785f, 808f, 160f, "Net")
+            PdfWordToken(0, 330f, 385f, 160f, "Allowances"),
+            PdfWordToken(0, 480f, 512f, 160f, "Gross"),
+            PdfWordToken(0, 600f, 660f, 160f, "Deductions"),
+            PdfWordToken(0, 735f, 765f, 160f, "Total"),
+            PdfWordToken(0, 790f, 815f, 160f, "Net")
         )
 
         fun addMonthRow(
@@ -167,6 +167,13 @@ class IfmsPdfParserTest {
         assertEquals("508251420-30/03/26 / TV:126570-08/04/26", res.bundle.rows[0].billInfo)
         assertEquals(714792L, res.pdfSummaryGross)
         assertEquals(91725L, res.pdfSummaryDeduction)
+        assertEquals(0L, res.bundle.rows[0].otherAllowance)
+        assertEquals(34800L, res.bundle.rows[0].basicPay)
+        assertEquals(3480L, res.bundle.rows[0].hra)
+        assertEquals(20184L, res.bundle.rows[0].da)
+        assertEquals(3575L, res.bundle.rows[0].gpf)
+        assertEquals(3000L, res.bundle.rows[0].si)
+        assertEquals(658L, res.bundle.rows[0].rghs)
         assertEquals(false, res.hasAnyWarning)
         assertEquals(true, res.buildSummaryBannerText().contains("100% मैच हुआ"))
     }

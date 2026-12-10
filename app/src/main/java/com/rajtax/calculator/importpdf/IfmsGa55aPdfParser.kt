@@ -130,7 +130,10 @@ object IfmsGa55aPdfParser {
                 val pageCount = doc.numberOfPages
                 for (p in 0 until pageCount) {
                     val page = doc.getPage(p)
-                    pageWidths.add(page.mediaBox?.width ?: 842f)
+                    val mb = page.mediaBox
+                    val rot = page.rotation
+                    val effectiveW = if (rot == 90 || rot == 270) (mb?.height ?: 842f) else (mb?.width ?: 842f)
+                    pageWidths.add(effectiveW)
                     val glyphs = mutableListOf<TextPosition>()
                     val collector = object : PDFTextStripper() {
                         init {
@@ -141,8 +144,9 @@ object IfmsGa55aPdfParser {
 
                         override fun processTextPosition(text: TextPosition) {
                             val tm = text.textMatrix
-                            val isRotated = tm != null && (abs(tm.shearX) > 0.1f || abs(tm.shearY) > 0.1f)
-                            if (!isRotated && text.unicode.isNotBlank()) {
+                            val isDiagonalWatermark = tm != null && abs(tm.scaleX) > 0.1f && abs(tm.shearX) > 0.1f
+                            val isHugeWatermark = text.fontSizeInPt > 22f
+                            if (!isDiagonalWatermark && !isHugeWatermark && text.unicode.isNotBlank()) {
                                 glyphs.add(text)
                             }
                             super.processTextPosition(text)
@@ -326,50 +330,104 @@ object IfmsGa55aPdfParser {
     }
 
     private fun detectColumnBounds(tokens: List<PdfWordToken>, pageW: Float): ColumnBounds {
-        val headerCandidate = tokens.firstOrNull { it.text.contains("Allowances", ignoreCase = true) }
+        val headerCandidate = tokens.firstOrNull {
+            it.text.contains("Allowances", ignoreCase = true) &&
+                !tokens.any { t -> abs(t.y - it.y) < 3f && t.text.equals("Total", ignoreCase = true) && t.xStart < it.xStart }
+        }
         val hdrY = headerCandidate?.y
-        if (hdrY != null) {
-            val hdrTokens = tokens.filter { abs(it.y - hdrY) <= 18f }
-            val billHdrs = hdrTokens.filter { it.text.equals("Bill", ignoreCase = true) }.sortedBy { it.xStart }
-            val billType = billHdrs.getOrNull(0)?.xStart
-                ?: hdrTokens.firstOrNull { it.text.equals("Type", ignoreCase = true) }?.xStart
-            val billNo = billHdrs.getOrNull(1)?.xStart
-            val billDate = billHdrs.getOrNull(2)?.xStart
-                ?: hdrTokens.firstOrNull { it.text.equals("Date", ignoreCase = true) }?.xStart
-            val gross = hdrTokens.firstOrNull { it.text.equals("Gross", ignoreCase = true) }?.xStart
-            val ded = hdrTokens.firstOrNull { it.text.contains("Deductions", ignoreCase = true) && !it.text.equals("Deductions", ignoreCase = true) }?.xStart
-                ?: hdrTokens.firstOrNull { it.text.contains("Deductions", ignoreCase = true) }?.xStart
-            val totalDed = hdrTokens.lastOrNull { it.text.equals("Total", ignoreCase = true) }?.xStart
-            val net = hdrTokens.lastOrNull { it.text.equals("Net", ignoreCase = true) }?.xStart
 
-            val billDateVal = billDate ?: (pageW * 0.240f)
-            val grossVal = gross ?: (pageW * 0.560f)
-            val allowTokenStart = headerCandidate.xStart - 10f
-            val safeAllowancesX = minOf(allowTokenStart, billDateVal + 52f)
-                .coerceAtLeast(billDateVal + 24f)
-            val dedTokenStart = (ded ?: (pageW * 0.610f)) - 4f
-            val safeDeductionsX = minOf(dedTokenStart, grossVal + 52f)
-                .coerceAtLeast(grossVal + 28f)
+        // Anchor directly to actual data tokens in the table so labels like Basic, HRA, GPF 2004, SIP are NEVER clipped!
+        val bodyTokens = if (hdrY != null) tokens.filter { it.y > hdrY + 12f } else tokens
+        val dateRegex = Regex("""^\d{2}/\d{2}/\d{2,4}$""")
+        val dateTokens = bodyTokens.filter { dateRegex.matches(it.text.trim()) && it.xStart < pageW * 0.36f }
+        val maxDateEndX = dateTokens.maxOfOrNull { it.xEnd }
+        val minDateStartX = dateTokens.minOfOrNull { it.xStart }
+
+        val basicTokens = bodyTokens.filter {
+            (it.text.equals("Basic", ignoreCase = true) || it.text.equals("HRA", ignoreCase = true)) &&
+                it.xStart in (pageW * 0.22f)..(pageW * 0.45f)
+        }
+        val minAllowLabelX = basicTokens.minOfOrNull { it.xStart }
+
+        val dedLabelTokens = bodyTokens.filter {
+            (it.text.startsWith("GPF", ignoreCase = true) ||
+                it.text.equals("SIP", ignoreCase = true) ||
+                it.text.equals("SI", ignoreCase = true) ||
+                it.text.equals("NPS", ignoreCase = true)) &&
+                it.xStart in (pageW * 0.50f)..(pageW * 0.78f)
+        }
+        val minDedLabelX = dedLabelTokens.minOfOrNull { it.xStart }
+
+        val regBillTokens = bodyTokens.filter {
+            (it.text.equals("Regular", ignoreCase = true) || it.text.equals("Salary", ignoreCase = true)) &&
+                it.xStart in (pageW * 0.06f)..(pageW * 0.20f)
+        }
+        val minBillTypeX = regBillTokens.minOfOrNull { it.xStart }
+
+        if (hdrY != null) {
+            val hdrTokens = tokens.filter { abs(it.y - hdrY) <= 22f }
+            val billHdrs = hdrTokens.filter { it.text.equals("Bill", ignoreCase = true) }.sortedBy { it.xStart }
+            val billTypeHdr = billHdrs.getOrNull(0)?.xStart
+                ?: hdrTokens.firstOrNull { it.text.equals("Type", ignoreCase = true) }?.xStart
+            val billNoHdr = billHdrs.getOrNull(1)?.xStart
+            val billDateHdr = billHdrs.getOrNull(2)?.xStart
+                ?: hdrTokens.firstOrNull { it.text.equals("Date", ignoreCase = true) }?.xStart
+            val grossHdr = hdrTokens.firstOrNull { it.text.equals("Gross", ignoreCase = true) }
+            val grossAmountHdr = hdrTokens.firstOrNull { it.text.equals("Amount", ignoreCase = true) && it.xStart > pageW * 0.45f && it.xStart < pageW * 0.70f }
+            val dedHdr = hdrTokens.firstOrNull { it.text.contains("Deductions", ignoreCase = true) && it.xStart < pageW * 0.78f }
+            val totalDedHdr = hdrTokens.lastOrNull { it.text.equals("Total", ignoreCase = true) }
+            val netHdr = hdrTokens.lastOrNull { it.text.equals("Net", ignoreCase = true) }
+
+            val resolvedBillTypeX = minOf(
+                minBillTypeX?.minus(6f) ?: Float.MAX_VALUE,
+                (billTypeHdr ?: (pageW * 0.105f)) - 15f
+            )
+            val resolvedBillNoX = (billNoHdr ?: (pageW * 0.165f)) - 14f
+            val resolvedBillDateX = minOf(
+                minDateStartX?.minus(4f) ?: Float.MAX_VALUE,
+                (billDateHdr ?: (pageW * 0.240f)) - 14f
+            )
+            val resolvedAllowancesX = when {
+                minAllowLabelX != null -> minAllowLabelX - 4f
+                maxDateEndX != null -> maxDateEndX + 4f
+                else -> minOf(headerCandidate.xStart - 10f, resolvedBillDateX + 52f)
+            }
+            val grossStart = minOf(
+                grossHdr?.xStart ?: Float.MAX_VALUE,
+                grossAmountHdr?.xStart ?: Float.MAX_VALUE
+            ).let { if (it == Float.MAX_VALUE) pageW * 0.560f else it }
+            val grossEnd = maxOf(
+                grossHdr?.xEnd ?: 0f,
+                grossAmountHdr?.xEnd ?: 0f
+            ).let { if (it == 0f) grossStart + 36f else it }
+
+            val resolvedGrossX = grossStart - 18f
+            val resolvedDeductionsX = when {
+                minDedLabelX != null -> minDedLabelX - 4f
+                else -> maxOf(grossEnd + 4f, (dedHdr?.xStart ?: (pageW * 0.615f)) - 10f)
+            }
+            val resolvedTotalDedX = (totalDedHdr?.xStart ?: (pageW * 0.855f)) - 18f
+            val resolvedNetX = (netHdr?.xStart ?: (pageW * 0.915f)) - 18f
 
             return ColumnBounds(
-                billTypeX = (billType ?: (pageW * 0.105f)) - 15f,
-                billNoX = (billNo ?: (pageW * 0.165f)) - 12f,
-                billDateX = billDateVal - 14f,
-                allowancesX = safeAllowancesX,
-                grossX = grossVal - 14f,
-                deductionsX = safeDeductionsX,
-                totalDedX = (totalDed ?: (pageW * 0.855f)) - 16f,
-                netX = (net ?: (pageW * 0.915f)) - 16f
+                billTypeX = resolvedBillTypeX,
+                billNoX = resolvedBillNoX,
+                billDateX = resolvedBillDateX,
+                allowancesX = resolvedAllowancesX,
+                grossX = resolvedGrossX,
+                deductionsX = resolvedDeductionsX,
+                totalDedX = resolvedTotalDedX,
+                netX = resolvedNetX
             )
         }
 
         return ColumnBounds(
-            billTypeX = pageW * 0.095f,
+            billTypeX = minBillTypeX?.minus(6f) ?: (pageW * 0.095f),
             billNoX = pageW * 0.155f,
-            billDateX = pageW * 0.228f,
-            allowancesX = pageW * 0.305f,
+            billDateX = minDateStartX?.minus(4f) ?: (pageW * 0.228f),
+            allowancesX = minAllowLabelX?.minus(4f) ?: maxDateEndX?.plus(4f) ?: (pageW * 0.300f),
             grossX = pageW * 0.545f,
-            deductionsX = pageW * 0.605f,
+            deductionsX = minDedLabelX?.minus(4f) ?: (pageW * 0.605f),
             totalDedX = pageW * 0.840f,
             netX = pageW * 0.905f
         )
