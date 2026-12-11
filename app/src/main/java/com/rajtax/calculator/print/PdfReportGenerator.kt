@@ -20,15 +20,19 @@ object PdfReportGenerator {
     const val A4_SHORT = 595
     const val A4_LONG = 842
 
-    private const val COLOR_NAVY = 0xFF002060.toInt()
-    private const val COLOR_BLUE = 0xFF0066CC.toInt()
-    private const val COLOR_LINK_BLUE = 0xFF0000FF.toInt()
-    private const val COLOR_TAX_BLUE = 0xFF0070C0.toInt()
-    private const val COLOR_MAROON = 0xFFC00000.toInt()
-    private const val COLOR_PURPLE = 0xFF7030A0.toInt()
-    private const val COLOR_GREEN = 0xFF00B050.toInt()
-    private const val COLOR_BLACK = 0xFF000000.toInt()
-    private const val COLOR_HDR_BG = 0xFFF5F7FB.toInt()
+    private const val COLOR_NAVY = 0xFF0F254D.toInt()
+    private const val COLOR_BLUE = 0xFF0B4DB3.toInt()
+    private const val COLOR_LINK_BLUE = 0xFF1D4ED8.toInt()
+    private const val COLOR_TAX_BLUE = 0xFF0369A1.toInt()
+    private const val COLOR_MAROON = 0xFFB91C1C.toInt()
+    private const val COLOR_PURPLE = 0xFF5B21B6.toInt()
+    private const val COLOR_GREEN = 0xFF047857.toInt()
+    private const val COLOR_BLACK = 0xFF0F172A.toInt()
+    private const val COLOR_HDR_BG = 0xFFE6EEF9.toInt()
+    private const val COLOR_ZEBRA_BG = 0xFFF8FAFC.toInt()
+    private const val COLOR_SPECIAL_BG = 0xFFFFFBEB.toInt()
+    private const val COLOR_SUBTOTAL_BG = 0xFFF1F5FD.toInt()
+    private const val COLOR_PAY_BG = 0xFFFEE2E2.toInt()
 
     fun writeGa55aPdf(
         bundle: EmployeeProfileBundle,
@@ -103,8 +107,8 @@ object PdfReportGenerator {
         canvas.drawText("Salary and Deduction Detail for FY : ${config.fyLabel}", leftX + usableW / 2f, 35f, subPaint)
 
         // Employee Info Header (Rows 5 & 6)
-        val lblP = textPaint(8.5f, COLOR_NAVY, bold = true, align = Paint.Align.RIGHT)
-        val valP = textPaint(8.5f, COLOR_BLUE, bold = true, align = Paint.Align.LEFT)
+        val lblP = textPaint(8.8f, COLOR_BLACK, bold = true, align = Paint.Align.RIGHT)
+        val valP = textPaint(8.8f, COLOR_BLUE, bold = true, align = Paint.Align.LEFT)
         val postFull = if (m.payLevel.isNotBlank()) "${m.employeePost} (${m.payLevel})" else m.employeePost
 
         val yRow1 = 47f
@@ -186,24 +190,32 @@ object PdfReportGenerator {
             "Bill No. - Date\n/\nTV No. - Date"
         )
 
-        val tableTop = 63f
+        val tableTop = 64f
         val hdrH = 84f
         val monthlyRowH = 14.5f
         val specialRowH = 17.5f
         val totalRowH = 48f
 
         val thinBorder = Paint().apply {
-            color = 0xFF333333.toInt()
+            color = 0xFF334155.toInt()
             style = Paint.Style.STROKE
-            strokeWidth = 0.7f
+            strokeWidth = 0.75f
         }
         val thickBorder = Paint().apply {
             color = COLOR_BLACK
             style = Paint.Style.STROKE
-            strokeWidth = 1.4f
+            strokeWidth = 1.5f
         }
         val bgPaint = Paint().apply {
             color = COLOR_HDR_BG
+            style = Paint.Style.FILL
+        }
+        val zebraPaint = Paint().apply {
+            color = COLOR_ZEBRA_BG
+            style = Paint.Style.FILL
+        }
+        val specialBgPaint = Paint().apply {
+            color = COLOR_SPECIAL_BG
             style = Paint.Style.FILL
         }
 
@@ -213,11 +225,15 @@ object PdfReportGenerator {
         headers.forEachIndexed { idx, title ->
             val w = colWidths[idx]
             canvas.drawRect(curX, tableTop, curX + w, tableTop + hdrH, thinBorder)
-            val color = if (idx == 9 || idx == 22) COLOR_BLUE else COLOR_NAVY
+            val color = when {
+                idx == 9 || idx == 22 -> COLOR_BLUE
+                idx == 10 || idx == 24 -> COLOR_MAROON
+                else -> COLOR_BLACK
+            }
             if (idx == 0 || idx == 25) {
-                drawMultilineCenter(canvas, title, curX, tableTop, w, hdrH, 7.6f, color, bold = true)
+                drawMultilineCenter(canvas, title, curX, tableTop, w, hdrH, 8.0f, color, bold = true)
             } else {
-                drawVerticalCenter(canvas, title, curX, tableTop, w, hdrH, 7.4f, color, bold = true)
+                drawVerticalCenter(canvas, title, curX, tableTop, w, hdrH, 7.9f, color, bold = true)
             }
             curX += w
         }
@@ -225,8 +241,13 @@ object PdfReportGenerator {
         // Data Rows (12 monthly + 8 special)
         var curY = tableTop + hdrH
         val fmt = IndianFormat::format
-        rows.forEach { r ->
+        rows.forEachIndexed { rIdx, r ->
             val rowH = if (r.isSpecialRow) specialRowH else monthlyRowH
+            if (r.isSpecialRow) {
+                canvas.drawRect(leftX, curY, leftX + colWidths.sum(), curY + rowH, specialBgPaint)
+            } else if (rIdx % 2 == 1) {
+                canvas.drawRect(leftX, curY, leftX + colWidths.sum(), curY + rowH, zebraPaint)
+            }
             val label = when (r.rowIndex) {
                 15 -> h.bonusTitle
                 16 -> h.surrenderArrearTitle
@@ -269,17 +290,17 @@ object PdfReportGenerator {
                 val w = colWidths[idx]
                 canvas.drawRect(curX, curY, curX + w, curY + rowH, thinBorder)
                 val color = when (idx) {
-                    0 -> if (r.isSpecialRow) COLOR_BLACK else COLOR_NAVY
-                    1, 23 -> COLOR_BLUE
+                    0 -> COLOR_BLACK
+                    1, 18, 23 -> COLOR_BLUE
                     10, 24 -> COLOR_MAROON
                     else -> COLOR_NAVY
                 }
-                val bold = idx in listOf(0, 1, 10, 23, 24)
+                val bold = idx in listOf(0, 1, 10, 18, 23, 24)
                 if (idx == 0 || idx == 25) {
-                    val fSz = if (idx == 0 && r.isSpecialRow) 6.4f else 6.8f
+                    val fSz = if (idx == 0 && r.isSpecialRow) 6.7f else 7.3f
                     drawMultilineCenter(canvas, txt, curX, curY, w, rowH, fSz, color, bold)
                 } else {
-                    drawSingleLineFitCenter(canvas, txt, curX, curY, w, rowH, 7.2f, color, bold)
+                    drawSingleLineFitCenter(canvas, txt, curX, curY, w, rowH, 7.8f, color, bold)
                 }
                 curX += w
             }
@@ -327,7 +348,7 @@ object PdfReportGenerator {
                 else -> COLOR_NAVY
             }
             if (txt.isNotEmpty()) {
-                drawVerticalCenter(canvas, txt, curX, curY, w, totalRowH, 7.8f, color, bold = true)
+                drawVerticalCenter(canvas, txt, curX, curY, w, totalRowH, 8.2f, color, bold = true)
             }
             curX += w
         }
@@ -365,45 +386,63 @@ object PdfReportGenerator {
         val totalW = A4_SHORT - 40f // 555 pt
         val centerX = leftX + totalW / 2f
 
-        val officeP = textPaint(11.5f, COLOR_MAROON, bold = true, align = Paint.Align.CENTER)
-        val titleP = textPaint(14f, COLOR_PURPLE, bold = true, align = Paint.Align.CENTER)
+        val officeP = textPaint(12f, COLOR_MAROON, bold = true, align = Paint.Align.CENTER)
+        val titleP = textPaint(14.5f, COLOR_PURPLE, bold = true, align = Paint.Align.CENTER)
         val subP = textPaint(11f, COLOR_GREEN, bold = true, align = Paint.Align.CENTER)
 
-        canvas.drawText("Office of the ${m.officeName}", centerX, 24f, officeP)
-        canvas.drawText("आयकर गणना प्रपत्र वित्तीय वर्ष : ${config.fyLabel}", centerX, 42f, titleP)
-        canvas.drawText("New Tax Regime", centerX, 55f, subP)
+        canvas.drawText("Office of the ${m.officeName}", centerX, 22f, officeP)
+        canvas.drawText("आयकर गणना प्रपत्र वित्तीय वर्ष : ${config.fyLabel}", centerX, 39f, titleP)
+        canvas.drawText("New Tax Regime", centerX, 52f, subP)
 
         val colSnW = 26f
-        val colDescW = 375f
-        val colMidW = 74f
-        val colAmtW = 80f // 26 + 375 + 74 + 80 = 555 pt
+        val colDescW = 371f
+        val colMidW = 76f
+        val colAmtW = 82f // 26 + 371 + 76 + 82 = 555 pt
 
         val thinBorder = Paint().apply {
-            color = 0xFF333333.toInt()
+            color = 0xFF334155.toInt()
             style = Paint.Style.STROKE
-            strokeWidth = 0.7f
+            strokeWidth = 0.75f
+        }
+        val thickBorder = Paint().apply {
+            color = COLOR_BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = 1.4f
         }
         val bgPaint = Paint().apply {
             color = COLOR_HDR_BG
             style = Paint.Style.FILL
         }
+        val subtotalBg = Paint().apply {
+            color = COLOR_SUBTOTAL_BG
+            style = Paint.Style.FILL
+        }
+        val zebraBg = Paint().apply {
+            color = COLOR_ZEBRA_BG
+            style = Paint.Style.FILL
+        }
+        val payBg = Paint().apply {
+            color = COLOR_PAY_BG
+            style = Paint.Style.FILL
+        }
 
-        var y = 61f
-        // Row 1: Employee Header (SN + 6 fields across 529 pt)
-        val r1H = 19f
+        var y = 59f
+        // Row 1: Employee Header (SN + 6 fields across 555 pt)
+        val r1H = 21f
         val postFull = if (m.payLevel.isNotBlank()) "${m.employeePost} (${m.payLevel})" else m.employeePost
         val r1Widths = floatArrayOf(colSnW, 74f, 152f, 30f, 134f, 35f, 104f) // sum = 555f
         val r1Texts = listOf("1", "नाम कर्मचारी :", m.employeeName, "पद :", postFull, "PAN :", m.pan)
-        val r1Colors = listOf(COLOR_NAVY, COLOR_NAVY, COLOR_BLUE, COLOR_NAVY, COLOR_BLUE, COLOR_NAVY, COLOR_LINK_BLUE)
+        val r1Colors = listOf(COLOR_BLACK, COLOR_BLACK, COLOR_BLUE, COLOR_BLACK, COLOR_BLUE, COLOR_BLACK, COLOR_LINK_BLUE)
+        canvas.drawRect(leftX, y, leftX + totalW, y + r1H, bgPaint)
         var rx = leftX
         r1Widths.forEachIndexed { idx, w ->
             canvas.drawRect(rx, y, rx + w, y + r1H, thinBorder)
             val bold = true
             val alignLeft = idx == 2 || idx == 4 || idx == 1
             if (alignLeft) {
-                drawSingleLineFitLeft(canvas, r1Texts[idx], rx + 3f, y, w - 6f, r1H, 8.5f, r1Colors[idx], bold)
+                drawSingleLineFitLeft(canvas, r1Texts[idx], rx + 4f, y, w - 8f, r1H, 9.0f, r1Colors[idx], bold)
             } else {
-                drawSingleLineFitCenter(canvas, r1Texts[idx], rx, y, w, r1H, 8.5f, r1Colors[idx], bold)
+                drawSingleLineFitCenter(canvas, r1Texts[idx], rx, y, w, r1H, 9.0f, r1Colors[idx], bold)
             }
             rx += w
         }
@@ -467,36 +506,49 @@ object PdfReportGenerator {
             TaxPdfRow("39", "कुल आयकर जमा (Total of 33 to 38)", amtText = fmt(t.row39TotalTaxDeposited), descColor = COLOR_MAROON, descBold = true, amtColor = COLOR_TAX_BLUE)
         )
 
-        val rowH = 15.8f
+        val rowH = 16.5f
         val xDesc = leftX + colSnW
         val xMid = xDesc + colDescW
         val xAmt = xMid + colMidW
+        val headerRows = setOf("17", "32")
+        val milestoneRows = setOf("4", "9", "10", "13", "14", "15", "25", "27", "29", "31", "39")
 
         // Track merged blank right cells for rows 5..8, 11..12, 33..38
         var idx = 0
         while (idx < rowsSpec.size) {
             val r = rowsSpec[idx]
+            when {
+                r.sn in headerRows -> canvas.drawRect(leftX, y, leftX + totalW, y + rowH, bgPaint)
+                r.sn in milestoneRows -> canvas.drawRect(leftX, y, leftX + totalW, y + rowH, subtotalBg)
+                idx % 2 == 1 -> canvas.drawRect(leftX, y, xAmt, y + rowH, zebraBg)
+            }
+
             canvas.drawRect(leftX, y, leftX + colSnW, y + rowH, thinBorder)
-            drawSingleLineFitCenter(canvas, r.sn, leftX, y, colSnW, rowH, 8f, COLOR_NAVY, bold = true)
+            drawSingleLineFitCenter(canvas, r.sn, leftX, y, colSnW, rowH, 8.6f, COLOR_BLACK, bold = true)
 
             if (r.spanAllDescCols) {
                 canvas.drawRect(xDesc, y, leftX + totalW, y + rowH, thinBorder)
-                drawSingleLineFitLeft(canvas, r.desc, xDesc + 4f, y, colDescW + colMidW + colAmtW - 8f, rowH, 8.5f, r.descColor, r.descBold)
+                drawSingleLineFitLeft(canvas, r.desc, xDesc + 5f, y, colDescW + colMidW + colAmtW - 10f, rowH, 9.1f, r.descColor, r.descBold)
             } else if (r.spanMidAndDesc) {
                 val descTotalW = colDescW + colMidW
                 canvas.drawRect(xDesc, y, xAmt, y + rowH, thinBorder)
                 if (r.descRight) {
-                    drawSingleLineFitRight(canvas, r.desc, xDesc + 4f, y, descTotalW - 8f, rowH, 8.3f, r.descColor, r.descBold)
+                    drawSingleLineFitRight(canvas, r.desc, xDesc + 5f, y, descTotalW - 10f, rowH, 9.0f, r.descColor, r.descBold)
                 } else {
-                    drawSingleLineFitLeft(canvas, r.desc, xDesc + 4f, y, descTotalW - 8f, rowH, 8.3f, r.descColor, r.descBold)
+                    drawSingleLineFitLeft(canvas, r.desc, xDesc + 5f, y, descTotalW - 10f, rowH, 9.0f, r.descColor, r.descBold)
                 }
                 canvas.drawRect(xAmt, y, leftX + totalW, y + rowH, thinBorder)
-                drawSingleLineFitCenter(canvas, r.amtText, xAmt, y, colAmtW, rowH, 8.5f, r.amtColor, r.amtBold)
+                drawSingleLineFitRight(canvas, r.amtText, xAmt + 4f, y, colAmtW - 10f, rowH, 9.2f, r.amtColor, r.amtBold)
             } else {
                 canvas.drawRect(xDesc, y, xMid, y + rowH, thinBorder)
-                drawSingleLineFitLeft(canvas, r.desc, xDesc + 4f, y, colDescW - 8f, rowH, 8.2f, r.descColor, r.descBold)
+                drawSingleLineFitLeft(canvas, r.desc, xDesc + 5f, y, colDescW - 10f, rowH, 8.9f, r.descColor, r.descBold)
                 canvas.drawRect(xMid, y, xAmt, y + rowH, thinBorder)
-                drawSingleLineFitCenter(canvas, r.midText, xMid, y, colMidW, rowH, 8.3f, r.midColor, bold = true)
+                val midIsNumeric = r.midText.any { it.isDigit() } && !r.midText.contains("%")
+                if (midIsNumeric) {
+                    drawSingleLineFitRight(canvas, r.midText, xMid + 4f, y, colMidW - 10f, rowH, 9.0f, r.midColor, bold = true)
+                } else {
+                    drawSingleLineFitCenter(canvas, r.midText, xMid, y, colMidW, rowH, 9.0f, r.midColor, bold = true)
+                }
 
                 // Draw amount cell or merged vertical blank cell for groups (5-8, 11-12, 33-38)
                 when (r.sn) {
@@ -508,7 +560,7 @@ object PdfReportGenerator {
                     "34", "35", "36", "37", "38" -> Unit
                     else -> {
                         canvas.drawRect(xAmt, y, leftX + totalW, y + rowH, thinBorder)
-                        drawSingleLineFitCenter(canvas, r.amtText, xAmt, y, colAmtW, rowH, 8.5f, r.amtColor, r.amtBold)
+                        drawSingleLineFitRight(canvas, r.amtText, xAmt + 4f, y, colAmtW - 10f, rowH, 9.2f, r.amtColor, r.amtBold)
                     }
                 }
             }
@@ -516,17 +568,21 @@ object PdfReportGenerator {
             idx++
         }
 
-        // Final Payable Row (Red Color!)
-        val payH = 19f
-        canvas.drawRect(leftX, y, xAmt, y + payH, thinBorder)
-        drawSingleLineFitRight(canvas, t.payableLabel, leftX + 4f, y, (xAmt - leftX) - 8f, payH, 9.5f, COLOR_MAROON, bold = true)
-        canvas.drawRect(xAmt, y, leftX + totalW, y + payH, thinBorder)
-        drawSingleLineFitCenter(canvas, fmt(t.payableOrRefundable), xAmt, y, colAmtW, payH, 9.8f, COLOR_MAROON, bold = true)
+        // Final Payable Row (Red Highlight Color!)
+        val payH = 22f
+        canvas.drawRect(leftX, y, leftX + totalW, y + payH, payBg)
+        canvas.drawRect(leftX, y, xAmt, y + payH, thickBorder)
+        drawSingleLineFitRight(canvas, t.payableLabel, leftX + 6f, y, (xAmt - leftX) - 12f, payH, 10.2f, COLOR_MAROON, bold = true)
+        canvas.drawRect(xAmt, y, leftX + totalW, y + payH, thickBorder)
+        drawSingleLineFitRight(canvas, fmt(t.payableOrRefundable), xAmt + 4f, y, colAmtW - 10f, payH, 10.5f, COLOR_MAROON, bold = true)
         y += payH
 
+        // Outer border for clean sharp print framing
+        canvas.drawRect(leftX, 59f, leftX + totalW, y, thickBorder)
+
         // Signatures (extra 42pt space above for pen signature / DDO stamp)
-        val sigTitleP = textPaint(9.5f, COLOR_LINK_BLUE, bold = true, align = Paint.Align.CENTER)
-        val sigNameP = textPaint(8.5f, COLOR_NAVY, bold = true, align = Paint.Align.CENTER)
+        val sigTitleP = textPaint(9.8f, COLOR_LINK_BLUE, bold = true, align = Paint.Align.CENTER)
+        val sigNameP = textPaint(8.8f, COLOR_BLACK, bold = true, align = Paint.Align.CENTER)
         val sigY = y + 42f
         canvas.drawText("Signature of Employee", leftX + totalW * 0.25f, sigY, sigTitleP)
         canvas.drawText("(${m.employeeName})", leftX + totalW * 0.25f, sigY + 12f, sigNameP)
@@ -535,8 +591,8 @@ object PdfReportGenerator {
         canvas.drawText("(${m.ddoName})", leftX + totalW * 0.75f, sigY + 12f, sigNameP)
 
         // Disclaimer box
-        val discTop = sigY + 22f
-        val discH = 32f
+        val discTop = sigY + 21f
+        val discH = 31f
         canvas.drawRect(leftX, discTop, leftX + totalW, discTop + discH, bgPaint)
         canvas.drawRect(leftX, discTop, leftX + totalW, discTop + discH, thinBorder)
         drawMultilineCenter(
@@ -561,7 +617,7 @@ object PdfReportGenerator {
         return TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
             this.color = color
-            typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            typeface = Typeface.create(Typeface.SANS_SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL)
             textAlign = align
         }
     }
