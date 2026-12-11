@@ -251,32 +251,41 @@ object PdfReportGenerator {
                 19 -> h.other2Title
                 else -> r.label
             }
+            val fmtNonZero: (Long) -> String = { v -> if (v == 0L) "" else fmt(v) }
+            val isRowActive = r.grossSalary != 0L || r.totalDeduction != 0L
+            val fmtSummary: (Long) -> String = { v ->
+                when {
+                    !isRowActive -> ""
+                    v == 0L -> "-"
+                    else -> fmt(v)
+                }
+            }
             val values = listOf(
                 label,
-                fmt(r.basicPay),
-                fmt(r.da),
-                fmt(r.hra),
-                fmt(r.splPay),
-                if (r.cca == 0L) "" else fmt(r.cca),
-                fmt(r.washingAllow),
-                fmt(r.rop),
-                if (r.isSpecialRow && r.rowIndex == 15) fmt(r.bonus) else if (r.bonus == 0L) "" else fmt(r.bonus),
-                if (r.otherAllowance == 0L) "" else fmt(r.otherAllowance),
-                fmt(r.grossSalary),
-                fmt(r.gpf),
-                fmt(r.gpfLoan),
-                fmt(r.si),
-                fmt(r.siLoanInt),
-                fmt(r.rghs),
-                fmt(r.lic),
-                fmt(r.groupInsurance),
-                fmt(r.incomeTaxTds),
-                if (r.hitkariNidhi == 0L) "" else fmt(r.hitkariNidhi),
-                if (r.cmCoronaRelief == 0L) "" else fmt(r.cmCoronaRelief),
-                if (r.cooperative == 0L) "" else fmt(r.cooperative),
-                if (r.otherDeduction == 0L) "" else fmt(r.otherDeduction),
-                fmt(r.totalDeduction),
-                fmt(r.netPayment),
+                fmtNonZero(r.basicPay),
+                fmtNonZero(r.da),
+                fmtNonZero(r.hra),
+                fmtNonZero(r.splPay),
+                fmtNonZero(r.cca),
+                fmtNonZero(r.washingAllow),
+                fmtNonZero(r.rop),
+                fmtNonZero(r.bonus),
+                fmtNonZero(r.otherAllowance),
+                fmtSummary(r.grossSalary),
+                fmtNonZero(r.gpf),
+                fmtNonZero(r.gpfLoan),
+                fmtNonZero(r.si),
+                fmtNonZero(r.siLoanInt),
+                fmtNonZero(r.rghs),
+                fmtNonZero(r.lic),
+                fmtNonZero(r.groupInsurance),
+                fmtNonZero(r.incomeTaxTds),
+                fmtNonZero(r.hitkariNidhi),
+                fmtNonZero(r.cmCoronaRelief),
+                fmtNonZero(r.cooperative),
+                fmtNonZero(r.otherDeduction),
+                fmtSummary(r.totalDeduction),
+                fmtSummary(r.netPayment),
                 r.billInfo
             )
 
@@ -303,32 +312,34 @@ object PdfReportGenerator {
         }
 
         // TOTAL Row (Row 28) - vertical rotated totals matching reference PDF
+        val fmtTotalCell: (Long) -> String = { v -> if (v == 0L) "" else fmt(v) }
+        val fmtTotalSummary: (Long) -> String = { v -> if (v == 0L) "-" else fmt(v) }
         val totalValues = listOf(
             "TOTAL",
-            fmt(rows.sumOf { it.basicPay }),
-            fmt(rows.sumOf { it.da }),
-            fmt(rows.sumOf { it.hra }),
-            fmt(rows.sumOf { it.splPay }),
-            fmt(rows.sumOf { it.cca }),
-            fmt(rows.sumOf { it.washingAllow }),
-            fmt(rows.sumOf { it.rop }),
-            fmt(rows.sumOf { it.bonus }),
-            fmt(rows.sumOf { it.otherAllowance }),
-            fmt(rows.sumOf { it.grossSalary }),
-            fmt(rows.sumOf { it.gpf }),
-            fmt(rows.sumOf { it.gpfLoan }),
-            fmt(rows.sumOf { it.si }),
-            fmt(rows.sumOf { it.siLoanInt }),
-            fmt(rows.sumOf { it.rghs }),
-            fmt(rows.sumOf { it.lic }),
-            fmt(rows.sumOf { it.groupInsurance }),
-            fmt(rows.sumOf { it.incomeTaxTds }),
-            fmt(rows.sumOf { it.hitkariNidhi }),
-            fmt(rows.sumOf { it.cmCoronaRelief }),
-            fmt(rows.sumOf { it.cooperative }),
-            fmt(rows.sumOf { it.otherDeduction }),
-            fmt(rows.sumOf { it.totalDeduction }),
-            fmt(rows.sumOf { it.netPayment }),
+            fmtTotalCell(rows.sumOf { it.basicPay }),
+            fmtTotalCell(rows.sumOf { it.da }),
+            fmtTotalCell(rows.sumOf { it.hra }),
+            fmtTotalCell(rows.sumOf { it.splPay }),
+            fmtTotalCell(rows.sumOf { it.cca }),
+            fmtTotalCell(rows.sumOf { it.washingAllow }),
+            fmtTotalCell(rows.sumOf { it.rop }),
+            fmtTotalCell(rows.sumOf { it.bonus }),
+            fmtTotalCell(rows.sumOf { it.otherAllowance }),
+            fmtTotalSummary(rows.sumOf { it.grossSalary }),
+            fmtTotalCell(rows.sumOf { it.gpf }),
+            fmtTotalCell(rows.sumOf { it.gpfLoan }),
+            fmtTotalCell(rows.sumOf { it.si }),
+            fmtTotalCell(rows.sumOf { it.siLoanInt }),
+            fmtTotalCell(rows.sumOf { it.rghs }),
+            fmtTotalCell(rows.sumOf { it.lic }),
+            fmtTotalCell(rows.sumOf { it.groupInsurance }),
+            fmtTotalCell(rows.sumOf { it.incomeTaxTds }),
+            fmtTotalCell(rows.sumOf { it.hitkariNidhi }),
+            fmtTotalCell(rows.sumOf { it.cmCoronaRelief }),
+            fmtTotalCell(rows.sumOf { it.cooperative }),
+            fmtTotalCell(rows.sumOf { it.otherDeduction }),
+            fmtTotalSummary(rows.sumOf { it.totalDeduction }),
+            fmtTotalSummary(rows.sumOf { it.netPayment }),
             ""
         )
 
