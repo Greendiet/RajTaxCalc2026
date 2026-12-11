@@ -69,6 +69,7 @@ class BudgetConfigRepository(context: Context) {
             root.put("hitkariOtherCadreAmount", c.hitkariOtherCadreAmount)
             root.put("hitkariMonth", c.hitkariMonth)
             root.put("gisMonth", c.gisMonth)
+            root.put("defaultHraRate", c.defaultHraRate)
             root.put("hraOptions", JSONArray(c.hraOptions))
             root.put("gisOptions", JSONArray(c.gisOptions))
             root.put("ccaOptions", JSONArray(c.ccaOptions))
@@ -160,6 +161,7 @@ class BudgetConfigRepository(context: Context) {
                 hitkariOtherCadreAmount = root.optLong("hitkariOtherCadreAmount", d.hitkariOtherCadreAmount),
                 hitkariMonth = root.optInt("hitkariMonth", d.hitkariMonth),
                 gisMonth = root.optInt("gisMonth", d.gisMonth),
+                defaultHraRate = root.optString("defaultHraRate", d.defaultHraRate).ifBlank { d.defaultHraRate },
                 hraOptions = parseStringList("hraOptions", d.hraOptions),
                 gisOptions = parseLongList("gisOptions", d.gisOptions),
                 ccaOptions = parseStringList("ccaOptions", d.ccaOptions),

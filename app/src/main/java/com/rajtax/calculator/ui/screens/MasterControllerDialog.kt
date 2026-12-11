@@ -526,9 +526,9 @@ fun MasterControllerDialog(
                         }
                     }
 
-                    // 3. DA %, Increment, Bonus, Hitkari, GIS, CCA
+                    // 3. DA %, HRA, Increment, Bonus, Hitkari, GIS, CCA
                     ControllerExpandableCard(
-                        title = "3. DA %, बोनस, वेतन वृद्धि (Increment), हितकारी व भत्ते",
+                        title = "3. DA %, HRA, बोनस, वेतन वृद्धि (Increment), हितकारी व भत्ते",
                         icon = Icons.Default.Savings,
                         initiallyExpanded = false
                     ) {
@@ -621,14 +621,38 @@ fun MasterControllerDialog(
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
+                        DropdownSelector(
+                            label = "डिफ़ॉल्ट HRA दर (Default HRA %)",
+                            selected = draft.defaultHraRate,
+                            options = draft.hraOptions,
+                            onSelected = { draft = draft.copy(defaultHraRate = it) }
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
                         OutlinedTextField(
                             value = hraOptsText,
                             onValueChange = {
                                 hraOptsText = it
-                                val parsed = it.split(",").map { s -> s.trim() }.filter { s -> s.isNotEmpty() }
-                                if (parsed.isNotEmpty()) draft = draft.copy(hraOptions = parsed)
+                                val parsed = it.split(",")
+                                    .map { raw -> raw.trim() }
+                                    .filter { raw -> raw.isNotEmpty() }
+                                    .map { raw ->
+                                        when {
+                                            raw.equals("NA", ignoreCase = true) -> "NA"
+                                            raw.endsWith("%") -> raw
+                                            raw.toDoubleOrNull() != null -> "$raw%"
+                                            else -> raw
+                                        }
+                                    }
+                                if (parsed.isNotEmpty()) {
+                                    val nextDefault = if (draft.defaultHraRate in parsed) {
+                                        draft.defaultHraRate
+                                    } else {
+                                        parsed.firstOrNull { opt -> !opt.equals("NA", true) } ?: parsed.first()
+                                    }
+                                    draft = draft.copy(hraOptions = parsed, defaultHraRate = nextDefault)
+                                }
                             },
-                            label = { Text("HRA दर विकल्प (Comma separated)", fontSize = 11.sp) },
+                            label = { Text("HRA दर विकल्प (Comma separated, जैसे: NA, 10%, 20%, 30%)", fontSize = 11.sp) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -702,7 +726,7 @@ fun MasterControllerDialog(
                                 onCheckedChange = { applyToAllEmployees = it }
                             )
                             Text(
-                                text = "मौजूदा सभी कर्मचारियों के DA% व FY माह नाम भी अपडेट करें",
+                                text = "मौजूदा सभी कर्मचारियों पर नए DA%, डिफ़ॉल्ट HRA व FY माह नाम लागू करें",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = Color(0xFF1E293B)

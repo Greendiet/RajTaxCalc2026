@@ -108,6 +108,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
             officeName = _currentBundle.value?.master?.officeName ?: "",
             officeTan = _currentBundle.value?.master?.officeTan ?: "",
             ddoName = _currentBundle.value?.master?.ddoName ?: "",
+            hraRate = cfg.defaultHraRate,
             daRateMarApr = cfg.daMarApr,
             daRateMayOct = cfg.daMayOct,
             daRateNovFeb = cfg.daNovFeb
@@ -328,25 +329,33 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
                     val b = runCatching {
                         ProfileJsonSerializer.fromJson(entity.payloadJson, entity.id, entity.updatedAt)
                     }.getOrNull() ?: return@forEach
+                    val updatedMaster = b.master.copy(
+                        hraRate = newConfig.defaultHraRate,
+                        daRateMarApr = newConfig.daMarApr,
+                        daRateMayOct = newConfig.daMayOct,
+                        daRateNovFeb = newConfig.daNovFeb
+                    )
+                    val relabeled = TaxCalculationEngine.relabelRowsForFy(b.rows, newConfig)
+                    val updatedRows = TaxCalculationEngine.generateGa55aRows(updatedMaster, relabeled, newConfig)
                     val updatedBundle = b.copy(
-                        master = b.master.copy(
-                            daRateMarApr = newConfig.daMarApr,
-                            daRateMayOct = newConfig.daMayOct,
-                            daRateNovFeb = newConfig.daNovFeb
-                        ),
-                        rows = TaxCalculationEngine.relabelRowsForFy(b.rows, newConfig),
+                        master = updatedMaster,
+                        rows = updatedRows,
                         updatedAt = System.currentTimeMillis()
                     )
                     saveBundleToDb(updatedBundle)
                 }
                 _currentBundle.value?.let { cur ->
+                    val updatedMaster = cur.master.copy(
+                        hraRate = newConfig.defaultHraRate,
+                        daRateMarApr = newConfig.daMarApr,
+                        daRateMayOct = newConfig.daMayOct,
+                        daRateNovFeb = newConfig.daNovFeb
+                    )
+                    val relabeled = TaxCalculationEngine.relabelRowsForFy(cur.rows, newConfig)
+                    val updatedRows = TaxCalculationEngine.generateGa55aRows(updatedMaster, relabeled, newConfig)
                     val updatedCur = cur.copy(
-                        master = cur.master.copy(
-                            daRateMarApr = newConfig.daMarApr,
-                            daRateMayOct = newConfig.daMayOct,
-                            daRateNovFeb = newConfig.daNovFeb
-                        ),
-                        rows = TaxCalculationEngine.relabelRowsForFy(cur.rows, newConfig),
+                        master = updatedMaster,
+                        rows = updatedRows,
                         updatedAt = System.currentTimeMillis()
                     )
                     _currentBundle.value = updatedCur

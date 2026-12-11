@@ -181,6 +181,8 @@ class TaxEngineTest {
     fun budgetConfig_overridesFySlabsBonusAndRatesCleanly() {
         val futureConfig = com.rajtax.calculator.model.BudgetConfig(
             startYear = 2027,
+            defaultHraRate = "12%",
+            hraOptions = listOf("NA", "12%", "24%", "36%"),
             bonusAmount = 7500L,
             bonusGpfPercent = 20,
             rebate87aMaxIncome = 1_300_000L,
@@ -197,10 +199,11 @@ class TaxEngineTest {
             )
         )
         assertEquals("2027-28", futureConfig.fyLabel)
-        val master = MasterData(marchBasicPay = 50000L, bonusReceived = true)
+        val master = MasterData(marchBasicPay = 50000L, hraRate = futureConfig.defaultHraRate, bonusReceived = true)
         val rows = TaxCalculationEngine.generateGa55aRows(master, config = futureConfig)
         assertEquals("Mar/2027", rows[0].label)
         assertEquals("Feb/2028", rows[11].label)
+        assertEquals(6000L, rows[0].hra) // 12% of 50000
         assertEquals(7500L, rows[15].bonus)
         assertEquals(1500L, rows[15].gpf) // 20% of 7500
 
