@@ -1,5 +1,6 @@
 package com.rajtax.calculator.engine
 
+import com.rajtax.calculator.model.BudgetConfig
 import com.rajtax.calculator.model.Ga55aRow
 import com.rajtax.calculator.model.IncomeDeductionInputs
 import com.rajtax.calculator.model.MasterData
@@ -33,53 +34,50 @@ object TaxCalculationEngine {
     )
 
     /**
-     * Exact Excel MROUND(ROUND(1.03 * basic, 0), 100) for increment calculation.
+     * Exact Excel MROUND(ROUND((1 + incrementPercent/100) * basic, 0), step) for increment calculation.
      */
-    fun nextIncrementBasic(currentBasic: Long): Long {
+    fun nextIncrementBasic(
+        currentBasic: Long,
+        config: BudgetConfig = BudgetConfig.default()
+    ): Long {
         if (currentBasic <= 0L) return 0L
-        val raw = (currentBasic * 1.03).roundToLong()
-        return ((raw + 50L) / 100L) * 100L
+        val factor = 1.0 + (config.incrementPercent / 100.0)
+        val raw = (currentBasic * factor).roundToLong()
+        val step = config.incrementRoundStep.coerceAtLeast(1L)
+        return ((raw + step / 2L) / step) * step
     }
 
     /**
-     * Exact Excel GPF/GPF2004 slab formula from GA55A!N8:N19.
+     * GPF/GPF2004 slab lookup using BudgetConfig (defaults match GA55A!N8:N19).
      */
-    fun calculateGpf(basicPay: Long): Long {
-        return when {
-            basicPay <= 0L -> 0L
-            basicPay < 23101L -> 1450L
-            basicPay < 28501L -> 1625L
-            basicPay < 38501L -> 2100L
-            basicPay < 51501L -> 2850L
-            basicPay < 62001L -> 3575L
-            basicPay < 72001L -> 4200L
-            basicPay < 80001L -> 4800L
-            basicPay < 116001L -> 6150L
-            basicPay < 167001L -> 8900L
-            else -> 10500L
-        }
+    fun calculateGpf(
+        basicPay: Long,
+        config: BudgetConfig = BudgetConfig.default()
+    ): Long {
+        if (basicPay <= 0L) return 0L
+        val slabs = config.gpfSlabs.ifEmpty { BudgetConfig.DEFAULT_GPF_SLABS }
+        return slabs.firstOrNull { it.upToBasic == null || basicPay <= it.upToBasic }?.amount
+            ?: slabs.last().amount
     }
 
     /**
-     * Exact Excel RGHS slab formula from GA55A!R8:R19.
+     * RGHS slab lookup using BudgetConfig (defaults match GA55A!R8:R19).
      */
-    fun calculateRghs(basicPay: Long): Long {
-        return when {
-            basicPay <= 0L -> 0L
-            basicPay < 18001L -> 265L
-            basicPay < 33501L -> 440L
-            basicPay < 54001L -> 658L
-            else -> 875L
-        }
+    fun calculateRghs(
+        basicPay: Long,
+        config: BudgetConfig = BudgetConfig.default()
+    ): Long {
+        if (basicPay <= 0L) return 0L
+        val slabs = config.rghsSlabs.ifEmpty { BudgetConfig.DEFAULT_RGHS_SLABS }
+        return slabs.firstOrNull { it.upToBasic == null || basicPay <= it.upToBasic }?.amount
+            ?: slabs.last().amount
     }
 
     fun parseHraRate(hraRate: String): Double {
-        return when (hraRate) {
-            "10%" -> 0.10
-            "20%" -> 0.20
-            "30%" -> 0.30
-            else -> 0.0
-        }
+        val trimmed = hraRate.trim()
+        if (trimmed.equals("NA", ignoreCase = true) || trimmed.isBlank()) return 0.0
+        val pct = trimmed.removeSuffix("%").trim().toDoubleOrNull() ?: return 0.0
+        return (pct / 100.0).coerceAtLeast(0.0)
     }
 
     fun parseCca(ccaAmount: String): Long {
@@ -112,34 +110,40 @@ object TaxCalculationEngine {
      */
     fun generateGa55aRows(
         master: MasterData,
-        existingRows: List<Ga55aRow> = emptyList()
+        existingRows: List<Ga55aRow> = emptyList(),
+        config: BudgetConfig = BudgetConfig.default()
     ): List<Ga55aRow> {
         val existingByIndex = existingRows.associateBy { it.rowIndex }
         val isFixPay = master.incrementMonth == "FixPay"
         val hraFactor = parseHraRate(master.hraRate)
         val cca = parseCca(master.ccaAmount)
         val monthlyRows = mutableListOf<Ga55aRow>()
+        val monthDefs = config.monthDefs()
 
         var runningBasic = master.marchBasicPay
-        MONTH_DEFS.forEachIndexed { idx, (monthNum, label) ->
+        monthDefs.forEachIndexed { idx, (monthNum, label) ->
             if (idx == 4 && master.incrementMonth == "July") { // Row 12 (month 7)
-                runningBasic = nextIncrementBasic(runningBasic)
+                runningBasic = nextIncrementBasic(runningBasic, config)
             } else if (idx == 10 && master.incrementMonth == "January") { // Row 18 (month 1)
-                runningBasic = nextIncrementBasic(runningBasic)
+                runningBasic = nextIncrementBasic(runningBasic, config)
             }
 
             val daPct = daPercentForMonth(monthNum, master)
             val da = if (isFixPay) 0L else (runningBasic * daPct / 100.0).roundToLong()
             val hra = if (isFixPay || hraFactor == 0.0) 0L else (runningBasic * hraFactor).roundToLong()
             val si = if (isFixPay) 0L else master.siMonthlyDeduction
-            val rghs = calculateRghs(runningBasic)
-            val gis = if (monthNum == 4) master.groupInsuranceAccidental else 0L
-            val hitkari = if (monthNum == 12 && master.hitkariNidhi) {
-                if (master.serviceCadre == "State Service") 500L else 250L
+            val rghs = calculateRghs(runningBasic, config)
+            val gis = if (monthNum == config.gisMonth) master.groupInsuranceAccidental else 0L
+            val hitkari = if (monthNum == config.hitkariMonth && master.hitkariNidhi) {
+                if (master.serviceCadre == "State Service") {
+                    config.hitkariStateServiceAmount
+                } else {
+                    config.hitkariOtherCadreAmount
+                }
             } else 0L
 
             val prev = existingByIndex[idx]
-            val gpf = resolveGpfForAutoFill(master, prev, calculateGpf(runningBasic))
+            val gpf = resolveGpfForAutoFill(master, prev, calculateGpf(runningBasic, config))
             monthlyRows.add(
                 Ga55aRow(
                     rowIndex = idx,
@@ -204,9 +208,9 @@ object TaxCalculationEngine {
             (surrenderBasic * (pct / 100.0)).roundToLong()
         }
 
-        // Row 23 (idx 15): Bonus 2025-26
-        val bonusAmt = if (master.bonusReceived) 6774L else 0L
-        val bonusGpf = if (bonusAmt > 0L) (bonusAmt * 0.25).roundToLong() else 0L
+        // Row 23 (idx 15): Bonus
+        val bonusAmt = if (master.bonusReceived) config.bonusAmount else 0L
+        val bonusGpf = if (bonusAmt > 0L) (bonusAmt * (config.bonusGpfPercent / 100.0)).roundToLong() else 0L
 
         // Row 24 (idx 16): Surrender Arrear (if surrender taken in Jul..Oct -> month 7..10)
         val surrenderArrearDa = if (master.surrenderTaken && surrenderMonth != null && surrenderMonth in 7..10) {
@@ -224,23 +228,23 @@ object TaxCalculationEngine {
 
         val specialRows = listOf(
             Ga55aRow(
-                rowIndex = 12, monthNum = null, label = "DA Arrear\n1/26 to 4/26", isSpecialRow = true,
+                rowIndex = 12, monthNum = null, label = config.daArrear1To4Label(), isSpecialRow = true,
                 da = daArrear1To4, gpf = resolveGpfForAutoFill(master, prev12, daArrear1To4),
                 incomeTaxTds = prev12?.incomeTaxTds ?: 0L, billInfo = prev12?.billInfo ?: ""
             ),
             Ga55aRow(
-                rowIndex = 13, monthNum = null, label = "DA Arrear\n7/26 to 10/26", isSpecialRow = true,
+                rowIndex = 13, monthNum = null, label = config.daArrear7To10Label(), isSpecialRow = true,
                 da = daArrear7To10, gpf = resolveGpfForAutoFill(master, prev13, daArrear7To10),
                 incomeTaxTds = prev13?.incomeTaxTds ?: 0L, billInfo = prev13?.billInfo ?: ""
             ),
             Ga55aRow(
-                rowIndex = 14, monthNum = null, label = "Surrender\n2026-27", isSpecialRow = true,
+                rowIndex = 14, monthNum = null, label = config.surrenderLabel(), isSpecialRow = true,
                 basicPay = surrenderBasic, da = surrenderDa,
                 gpf = resolveGpfForAutoFill(master, prev14, 0L),
                 incomeTaxTds = prev14?.incomeTaxTds ?: 0L, billInfo = prev14?.billInfo ?: ""
             ),
             Ga55aRow(
-                rowIndex = 15, monthNum = null, label = "Bonus\n2025-26", isSpecialRow = true,
+                rowIndex = 15, monthNum = null, label = config.bonusLabel(), isSpecialRow = true,
                 bonus = bonusAmt, gpf = resolveGpfForAutoFill(master, prev15, bonusGpf),
                 incomeTaxTds = prev15?.incomeTaxTds ?: 0L, billInfo = prev15?.billInfo ?: ""
             ),
@@ -281,6 +285,20 @@ object TaxCalculationEngine {
         }
     }
 
+    fun relabelRowsForFy(rows: List<Ga55aRow>, config: BudgetConfig): List<Ga55aRow> {
+        val monthMap = config.monthDefs().toMap()
+        return rows.map { r ->
+            when (r.rowIndex) {
+                in 0..11 -> r.copy(label = monthMap[r.monthNum] ?: r.label)
+                12 -> r.copy(label = config.daArrear1To4Label())
+                13 -> r.copy(label = config.daArrear7To10Label())
+                14 -> r.copy(label = config.surrenderLabel())
+                15 -> r.copy(label = config.bonusLabel())
+                else -> r
+            }
+        }
+    }
+
     /**
      * Excel ROUND(value, -1): round to nearest 10 (half away from zero).
      */
@@ -290,11 +308,12 @@ object TaxCalculationEngine {
     }
 
     /**
-     * Exact New Tax Regime FY 2026-27 computation matching Tax (New Regime) sheet rows 2..43.
+     * Exact New Tax Regime computation driven by active [BudgetConfig] matching Tax (New Regime) rows 2..43.
      */
     fun calculateTaxNewRegime(
         rows: List<Ga55aRow>,
-        inputs: IncomeDeductionInputs
+        inputs: IncomeDeductionInputs,
+        config: BudgetConfig = BudgetConfig.default()
     ): TaxComputationResult {
         val row2Gross = rows.sumOf { it.grossSalary }
         val row3Exempt = inputs.exemptAllowancesSec10_14
@@ -314,48 +333,42 @@ object TaxCalculationEngine {
         val row14Taxable = maxOf(0L, row10Balance + row13TotalOtherInc)
         val row15Rounded = roundToNearestTen(row14Taxable)
 
-        val slab0To4L = 0L
-        val slab4LTo8L = when {
-            row15Rounded <= 400_000L -> 0L
-            row15Rounded > 800_000L -> 20_000L
-            else -> ((row15Rounded - 400_000L) * 0.05).roundToLong()
-        }
-        val slab8LTo12L = when {
-            row15Rounded <= 800_000L -> 0L
-            row15Rounded > 1_200_000L -> 40_000L
-            else -> ((row15Rounded - 800_000L) * 0.10).roundToLong()
-        }
-        val slab12LTo16L = when {
-            row15Rounded <= 1_200_000L -> 0L
-            row15Rounded > 1_600_000L -> 60_000L
-            else -> ((row15Rounded - 1_200_000L) * 0.15).roundToLong()
-        }
-        val slab16LTo20L = when {
-            row15Rounded <= 1_600_000L -> 0L
-            row15Rounded > 2_000_000L -> 80_000L
-            else -> ((row15Rounded - 1_600_000L) * 0.20).roundToLong()
-        }
-        val slab20LTo24L = when {
-            row15Rounded <= 2_000_000L -> 0L
-            row15Rounded > 2_400_000L -> 100_000L
-            else -> ((row15Rounded - 2_000_000L) * 0.25).roundToLong()
-        }
-        val slabAbove24L = if (row15Rounded <= 2_400_000L) 0L else {
-            ((row15Rounded - 2_400_000L) * 0.30).roundToLong()
+        val slabs = config.normalizedTaxSlabs()
+        val slabAmounts = LongArray(7)
+        var lowerBound = 0L
+        slabs.forEachIndexed { idx, rule ->
+            val upper = rule.upperLimit
+            val taxableInBracket = when {
+                row15Rounded <= lowerBound -> 0L
+                upper == null || row15Rounded <= upper -> row15Rounded - lowerBound
+                else -> maxOf(0L, upper - lowerBound)
+            }
+            slabAmounts[idx] = (taxableInBracket * (rule.ratePercent / 100.0)).roundToLong()
+            if (upper != null) {
+                lowerBound = upper
+            }
         }
 
-        val row25TotalTax = slab0To4L + slab4LTo8L + slab8LTo12L +
-            slab12LTo16L + slab16LTo20L + slab20LTo24L + slabAbove24L
+        val slab0To4L = slabAmounts[0]
+        val slab4LTo8L = slabAmounts[1]
+        val slab8LTo12L = slabAmounts[2]
+        val slab12LTo16L = slabAmounts[3]
+        val slab16LTo20L = slabAmounts[4]
+        val slab20LTo24L = slabAmounts[5]
+        val slabAbove24L = slabAmounts[6]
 
-        // Exact Excel formula: =IF(N18<1200001, N28, IF(N18>1270584, 0, N28-(N18-1200000)))
+        val row25TotalTax = slabAmounts.sum()
+
         val row26Rebate = when {
-            row15Rounded <= 1_200_000L -> row25TotalTax
-            row15Rounded > 1_270_584L -> 0L
-            else -> maxOf(0L, row25TotalTax - (row15Rounded - 1_200_000L))
+            config.rebate87aMaxIncome <= 0L -> 0L
+            row15Rounded <= config.rebate87aMaxIncome -> row25TotalTax
+            config.rebate87aMarginalCap > config.rebate87aMaxIncome &&
+                row15Rounded > config.rebate87aMarginalCap -> 0L
+            else -> maxOf(0L, row25TotalTax - (row15Rounded - config.rebate87aMaxIncome))
         }
 
         val row27BalanceTax = row25TotalTax - row26Rebate
-        val row28Cess = (row27BalanceTax * 0.04).roundToLong()
+        val row28Cess = (row27BalanceTax * (config.cessPercent / 100.0)).roundToLong()
         val row29TotalWithCess = row27BalanceTax + row28Cess
         val row30Relief89 = inputs.reliefSec89
         val row31Liability = row29TotalWithCess - row30Relief89

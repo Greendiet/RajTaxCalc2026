@@ -13,14 +13,17 @@ import androidx.compose.material.icons.filled.Savings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.rajtax.calculator.engine.TaxCalculationEngine
+import com.rajtax.calculator.engine.IndianFormat
+import com.rajtax.calculator.model.BudgetConfig
 import com.rajtax.calculator.model.IncomeDeductionInputs
 
 @Composable
 fun IncomeDeductionScreen(
     inputs: IncomeDeductionInputs,
+    config: BudgetConfig = BudgetConfig.default(),
     onUpdate: (IncomeDeductionInputs) -> Unit
 ) {
+    val fmt = IndianFormat::format
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -34,25 +37,25 @@ fun IncomeDeductionScreen(
             DropdownSelector(
                 label = "1. स्टैण्डर्ड डिडक्शन धारा 16 (ia) (Standard Deduction)",
                 selected = inputs.standardDeduction,
-                options = TaxCalculationEngine.STD_DEDUCTION_OPTIONS,
-                displayText = { "₹$it" },
+                options = config.stdDeductionOptions,
+                displayText = { "₹${fmt(it)}" },
                 onSelected = { onUpdate(inputs.copy(standardDeduction = it)) }
             )
 
             NumberInputField(
-                label = "2. धारा 10(14) करमुक्त भत्ते (वाहन भत्ता अधिकतम ₹19,200)",
+                label = "2. धारा 10(14) करमुक्त भत्ते (वाहन भत्ता अधिकतम ₹${fmt(config.sec10_14TransportMax)})",
                 value = inputs.exemptAllowancesSec10_14,
                 onValueChange = { onUpdate(inputs.copy(exemptAllowancesSec10_14 = it)) }
             )
 
             NumberInputField(
-                label = "3. धारा 80CCD(2) एनपीएस नियोक्ता अंशदान (upto 14%)",
+                label = "3. धारा 80CCD(2) एनपीएस नियोक्ता अंशदान (upto ${config.npsMaxPercent}%)",
                 value = inputs.npsEmployerSec80CCD2,
                 onValueChange = { onUpdate(inputs.copy(npsEmployerSec80CCD2 = it)) }
             )
 
             NumberInputField(
-                label = "4. पारिवारिक पेंशन मानक कटौती धारा 57 (अधिकतम ₹25,000)",
+                label = "4. पारिवारिक पेंशन मानक कटौती धारा 57 (अधिकतम ₹${fmt(config.familyPensionMaxLimit)})",
                 value = inputs.familyPensionSec57,
                 onValueChange = { onUpdate(inputs.copy(familyPensionSec57 = it)) }
             )

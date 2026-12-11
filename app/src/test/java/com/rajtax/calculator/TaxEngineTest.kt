@@ -176,4 +176,54 @@ class TaxEngineTest {
         assertEquals(20000L, merged[0].da)
         assertEquals(20764L, merged[1].da)
     }
+
+    @Test
+    fun budgetConfig_overridesFySlabsBonusAndRatesCleanly() {
+        val futureConfig = com.rajtax.calculator.model.BudgetConfig(
+            startYear = 2027,
+            defaultHraRate = "12%",
+            hraOptions = listOf("NA", "12%", "24%", "36%"),
+            bonusAmount = 7500L,
+            bonusGpfPercent = 20,
+            rebate87aMaxIncome = 1_300_000L,
+            rebate87aMarginalCap = 0L, // dynamic marginal relief
+            cessPercent = 5,
+            taxSlabs = listOf(
+                com.rajtax.calculator.model.TaxSlabRule(500_000L, 0),
+                com.rajtax.calculator.model.TaxSlabRule(1_000_000L, 5),
+                com.rajtax.calculator.model.TaxSlabRule(1_500_000L, 10),
+                com.rajtax.calculator.model.TaxSlabRule(2_000_000L, 15),
+                com.rajtax.calculator.model.TaxSlabRule(2_500_000L, 20),
+                com.rajtax.calculator.model.TaxSlabRule(3_000_000L, 25),
+                com.rajtax.calculator.model.TaxSlabRule(null, 30)
+            )
+        )
+        assertEquals("2027-28", futureConfig.fyLabel)
+        val master = MasterData(marchBasicPay = 50000L, hraRate = futureConfig.defaultHraRate, bonusReceived = true)
+        val rows = TaxCalculationEngine.generateGa55aRows(master, config = futureConfig)
+        assertEquals("Mar/2027", rows[0].label)
+        assertEquals("Feb/2028", rows[11].label)
+        assertEquals(6000L, rows[0].hra) // 12% of 50000
+        assertEquals(7500L, rows[15].bonus)
+        assertEquals(1500L, rows[15].gpf) // 20% of 7500
+
+        // Income 13,00,000 -> under 13L 87A limit -> 0 tax liability
+        val rows13L = listOf(com.rajtax.calculator.model.Ga55aRow(0, 3, "Mar/2027", basicPay = 1_375_000L))
+        val tax13L = TaxCalculationEngine.calculateTaxNewRegime(
+            rows13L, IncomeDeductionInputs(standardDeduction = 75_000L), config = futureConfig
+        )
+        assertEquals(55_000L, tax13L.row25TotalIncomeTax) // 500k*5% + 300k*10%
+        assertEquals(55_000L, tax13L.row26Rebate87AOrMarginalRelief)
+        assertEquals(0L, tax13L.row31TotalTaxLiability)
+
+        // Income 14,00,000 -> tax = 25k + 40k = 65k, excess = 100k -> marginal relief 0, cess 5% = 3,250
+        val rows14L = listOf(com.rajtax.calculator.model.Ga55aRow(0, 3, "Mar/2027", basicPay = 1_475_000L))
+        val tax14L = TaxCalculationEngine.calculateTaxNewRegime(
+            rows14L, IncomeDeductionInputs(standardDeduction = 75_000L), config = futureConfig
+        )
+        assertEquals(65_000L, tax14L.row25TotalIncomeTax)
+        assertEquals(0L, tax14L.row26Rebate87AOrMarginalRelief)
+        assertEquals(3_250L, tax14L.row28Cess4Percent)
+        assertEquals(68_250L, tax14L.row31TotalTaxLiability)
+    }
 }

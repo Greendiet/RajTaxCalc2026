@@ -35,11 +35,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rajtax.calculator.engine.TaxCalculationEngine
+import com.rajtax.calculator.model.BudgetConfig
 import com.rajtax.calculator.model.MasterData
 
 @Composable
 fun MasterDataScreen(
     master: MasterData,
+    config: BudgetConfig = BudgetConfig.default(),
     onUpdate: (MasterData, Boolean) -> Unit,
     onImportIfmsPdf: () -> Unit,
     onRequestAutoFill: (MasterData) -> Unit
@@ -126,7 +128,7 @@ fun MasterDataScreen(
             title = "वेतन एवं कटौती सेटिंग्स (Salary & Deductions)",
             icon = Icons.Default.Calculate
         ) {
-            NumberInputField("मार्च 2026 का मूल वेतन (March Basic Pay)", master.marchBasicPay, {
+            NumberInputField("मार्च ${config.startYear} का मूल वेतन (March Basic Pay)", master.marchBasicPay, {
                 onUpdate(master.copy(marchBasicPay = it), false)
             })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -140,7 +142,7 @@ fun MasterDataScreen(
                 DropdownSelector(
                     label = "HRA दर (Rate)",
                     selected = master.hraRate,
-                    options = TaxCalculationEngine.HRA_OPTIONS,
+                    options = config.hraOptions,
                     onSelected = { onUpdate(master.copy(hraRate = it), false) },
                     modifier = Modifier.weight(1f)
                 )
@@ -157,14 +159,14 @@ fun MasterDataScreen(
                 DropdownSelector(
                     label = "समूह दुर्घटना बीमा (GIS)",
                     selected = master.groupInsuranceAccidental,
-                    options = TaxCalculationEngine.GIS_OPTIONS,
+                    options = config.gisOptions,
                     onSelected = { onUpdate(master.copy(groupInsuranceAccidental = it), false) },
                     modifier = Modifier.weight(1f)
                 )
                 DropdownSelector(
                     label = "शहरी क्षतिपूर्ति भत्ता (CCA)",
                     selected = master.ccaAmount,
-                    options = TaxCalculationEngine.CCA_OPTIONS,
+                    options = config.ccaOptions,
                     onSelected = { onUpdate(master.copy(ccaAmount = it), false) },
                     modifier = Modifier.weight(1f)
                 )
@@ -173,7 +175,7 @@ fun MasterDataScreen(
             Spacer(modifier = Modifier.height(6.dp))
 
             ToggleTile(
-                title = "क्या FY 2026-27 में समर्पित (Surrender) लिया है?",
+                title = "क्या FY ${config.fyLabel} में समर्पित (Surrender) लिया है?",
                 checked = master.surrenderTaken,
                 onCheckedChange = { onUpdate(master.copy(surrenderTaken = it), false) }
             )
@@ -188,7 +190,7 @@ fun MasterDataScreen(
             }
 
             ToggleTile(
-                title = "क्या FY 2025-26 का बोनस (Bonus) मिला है?",
+                title = "क्या FY ${config.prevFyLabel} का बोनस (Bonus) मिला है?",
                 checked = master.bonusReceived,
                 onCheckedChange = { onUpdate(master.copy(bonusReceived = it), false) }
             )

@@ -4,12 +4,14 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rajtax.calculator.data.AppDatabase
+import com.rajtax.calculator.data.BudgetConfigRepository
 import com.rajtax.calculator.data.EmployeeProfileBundle
 import com.rajtax.calculator.data.EmployeeProfileEntity
 import com.rajtax.calculator.data.ProfileJsonSerializer
 import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.engine.TaxCalculationEngine
 import com.rajtax.calculator.importpdf.IfmsImportResult
+import com.rajtax.calculator.model.BudgetConfig
 import com.rajtax.calculator.model.Ga55aHeadings
 import com.rajtax.calculator.model.Ga55aRow
 import com.rajtax.calculator.model.IncomeDeductionInputs
@@ -31,6 +33,10 @@ import org.json.JSONArray
 class TaxCalculatorViewModel(application: Application) : AndroidViewModel(application) {
 
     private val dao = AppDatabase.getInstance(application).profileDao()
+    private val configRepo = BudgetConfigRepository(application)
+
+    private val _budgetConfig = MutableStateFlow(configRepo.loadConfig())
+    val budgetConfig: StateFlow<BudgetConfig> = _budgetConfig.asStateFlow()
 
     val profiles: StateFlow<List<EmployeeProfileBundle>> = dao.observeAll()
         .map { list ->
@@ -86,23 +92,33 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun selectBundle(bundle: EmployeeProfileBundle) {
+        val cfg = _budgetConfig.value
         val rows = bundle.rows.ifEmpty {
-            TaxCalculationEngine.generateGa55aRows(bundle.master)
+            TaxCalculationEngine.generateGa55aRows(bundle.master, config = cfg)
         }
         val normalized = bundle.copy(rows = rows)
         currentFromIfmsPdf = bundle.master.importedFromPdf
         _currentBundle.value = normalized
-        _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(rows, normalized.deductions)
+        _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(rows, normalized.deductions, cfg)
     }
 
     fun createNewEmployee() {
+        val cfg = _budgetConfig.value
         val freshMaster = MasterData(
             officeName = _currentBundle.value?.master?.officeName ?: "",
             officeTan = _currentBundle.value?.master?.officeTan ?: "",
-            ddoName = _currentBundle.value?.master?.ddoName ?: ""
+            ddoName = _currentBundle.value?.master?.ddoName ?: "",
+            hraRate = cfg.defaultHraRate,
+            daRateMarApr = cfg.daMarApr,
+            daRateMayOct = cfg.daMayOct,
+            daRateNovFeb = cfg.daNovFeb
         )
-        val rows = TaxCalculationEngine.generateGa55aRows(freshMaster)
-        val fresh = EmployeeProfileBundle(master = freshMaster, rows = rows)
+        val rows = TaxCalculationEngine.generateGa55aRows(freshMaster, config = cfg)
+        val fresh = EmployeeProfileBundle(
+            master = freshMaster,
+            rows = rows,
+            deductions = IncomeDeductionInputs(standardDeduction = cfg.stdDeductionDefault)
+        )
         viewModelScope.launch {
             val id = saveBundleToDb(fresh)
             selectBundle(fresh.copy(id = id))
@@ -143,7 +159,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
     fun updateMaster(newMaster: MasterData, regenerateGa55a: Boolean = false) {
         val current = _currentBundle.value ?: return
         val updatedRows = if (regenerateGa55a) {
-            TaxCalculationEngine.generateGa55aRows(newMaster, current.rows)
+            TaxCalculationEngine.generateGa55aRows(newMaster, current.rows, _budgetConfig.value)
         } else {
             current.rows
         }
@@ -181,7 +197,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
         val current = _currentBundle.value ?: return null
         val oldGross = current.rows.sumOf { it.grossSalary }
         if (oldGross <= 0L) return null
-        val newRows = TaxCalculationEngine.generateGa55aRows(newMaster, current.rows)
+        val newRows = TaxCalculationEngine.generateGa55aRows(newMaster, current.rows, _budgetConfig.value)
         val fromPdf = newMaster.importedFromPdf || currentFromIfmsPdf
         val diff = buildAutoFillDiff(current.rows, newRows, fromPdf)
         return if (diff.hasChanges) diff else null
@@ -193,7 +209,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
         selectedRowIndices: Set<Int>
     ) {
         val current = _currentBundle.value ?: return
-        val generated = TaxCalculationEngine.generateGa55aRows(newMaster, current.rows)
+        val generated = TaxCalculationEngine.generateGa55aRows(newMaster, current.rows, _budgetConfig.value)
         val changedIndices = diff.rowDiffs.map { it.rowIndex }.toSet()
         val mergedRows = TaxCalculationEngine.mergeSelectiveAutoFillRows(
             existingRows = current.rows,
@@ -292,10 +308,106 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
         return importedCount
     }
 
+    fun verifyControllerPassword(candidate: String): Boolean = configRepo.verifyPassword(candidate)
+
+    fun updateControllerPassword(newPassword: String) {
+        configRepo.updatePassword(newPassword)
+    }
+
+    fun isDefaultControllerPassword(): Boolean = configRepo.isDefaultPasswordActive()
+
+    fun saveBudgetConfig(
+        newConfig: BudgetConfig,
+        applyToExistingProfiles: Boolean = false
+    ) {
+        configRepo.saveConfig(newConfig)
+        _budgetConfig.value = newConfig
+        if (applyToExistingProfiles) {
+            viewModelScope.launch {
+                val allEntities = dao.getAllOnce()
+                allEntities.forEach { entity ->
+                    val b = runCatching {
+                        ProfileJsonSerializer.fromJson(entity.payloadJson, entity.id, entity.updatedAt)
+                    }.getOrNull() ?: return@forEach
+                    val updatedMaster = b.master.copy(
+                        hraRate = newConfig.defaultHraRate,
+                        daRateMarApr = newConfig.daMarApr,
+                        daRateMayOct = newConfig.daMayOct,
+                        daRateNovFeb = newConfig.daNovFeb
+                    )
+                    val relabeled = TaxCalculationEngine.relabelRowsForFy(b.rows, newConfig)
+                    val updatedRows = TaxCalculationEngine.generateGa55aRows(updatedMaster, relabeled, newConfig)
+                    val updatedBundle = b.copy(
+                        master = updatedMaster,
+                        rows = updatedRows,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    saveBundleToDb(updatedBundle)
+                }
+                _currentBundle.value?.let { cur ->
+                    val updatedMaster = cur.master.copy(
+                        hraRate = newConfig.defaultHraRate,
+                        daRateMarApr = newConfig.daMarApr,
+                        daRateMayOct = newConfig.daMayOct,
+                        daRateNovFeb = newConfig.daNovFeb
+                    )
+                    val relabeled = TaxCalculationEngine.relabelRowsForFy(cur.rows, newConfig)
+                    val updatedRows = TaxCalculationEngine.generateGa55aRows(updatedMaster, relabeled, newConfig)
+                    val updatedCur = cur.copy(
+                        master = updatedMaster,
+                        rows = updatedRows,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    _currentBundle.value = updatedCur
+                    _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(
+                        updatedCur.rows,
+                        updatedCur.deductions,
+                        newConfig
+                    )
+                }
+            }
+        } else {
+            _currentBundle.value?.let { cur ->
+                _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(
+                    cur.rows,
+                    cur.deductions,
+                    newConfig
+                )
+            }
+        }
+    }
+
+    fun resetBudgetConfigToDefault(): BudgetConfig {
+        val defaults = configRepo.resetConfig()
+        _budgetConfig.value = defaults
+        _currentBundle.value?.let { cur ->
+            _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(
+                cur.rows,
+                cur.deductions,
+                defaults
+            )
+        }
+        return defaults
+    }
+
+    fun exportBudgetConfigJson(): String = BudgetConfigRepository.toJson(_budgetConfig.value)
+
+    fun importBudgetConfigJson(jsonText: String): Boolean {
+        return runCatching {
+            val parsed = BudgetConfigRepository.fromJson(jsonText)
+            saveBudgetConfig(parsed, applyToExistingProfiles = false)
+            true
+        }.getOrDefault(false)
+    }
+
     private fun persistAndEmit(updated: EmployeeProfileBundle) {
         val stamped = updated.copy(updatedAt = System.currentTimeMillis())
         _currentBundle.value = stamped
-        _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(stamped.rows, stamped.deductions)
+        _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(
+            stamped.rows,
+            stamped.deductions,
+            _budgetConfig.value
+        )
         viewModelScope.launch {
             val id = saveBundleToDb(stamped)
             if (stamped.id == 0L) {

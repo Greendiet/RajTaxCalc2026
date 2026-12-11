@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.TableChart
@@ -79,6 +80,8 @@ import com.rajtax.calculator.ui.screens.EmployeeListScreen
 import com.rajtax.calculator.ui.screens.Ga55aScreen
 import com.rajtax.calculator.ui.screens.IfmsImportPreviewDialog
 import com.rajtax.calculator.ui.screens.IncomeDeductionScreen
+import com.rajtax.calculator.ui.screens.MasterControllerAuthDialog
+import com.rajtax.calculator.ui.screens.MasterControllerDialog
 import com.rajtax.calculator.ui.screens.MasterDataScreen
 import com.rajtax.calculator.ui.screens.TaxPreviewScreen
 import com.rajtax.calculator.ui.screens.WelcomeCreatorDialog
@@ -100,6 +103,7 @@ class MainActivity : ComponentActivity() {
                 val currentBundle by vm.currentBundle.collectAsState()
                 val taxResult by vm.taxResult.collectAsState()
                 val importNote by vm.lastImportNote.collectAsState()
+                val budgetConfig by vm.budgetConfig.collectAsState()
 
                 val tabs = listOf(
                     NavTabItem("Employees", Icons.Default.People),
@@ -120,6 +124,8 @@ class MainActivity : ComponentActivity() {
                 var importAsNewEmployee by remember { mutableStateOf(true) }
                 var pendingIfmsImport by remember { mutableStateOf<IfmsImportResult?>(null) }
                 var pendingAutoFillDiff by remember { mutableStateOf<Pair<MasterData, AutoFillDiffNote>?>(null) }
+                var showControllerAuthDialog by remember { mutableStateOf(false) }
+                var showControllerDialog by remember { mutableStateOf(false) }
 
                 LaunchedEffect(pagerState.settledPage) {
                     val page = pagerState.settledPage
@@ -201,6 +207,38 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val exportRulesLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("application/json")
+                ) { uri ->
+                    uri?.let {
+                        runCatching {
+                            context.contentResolver.openOutputStream(it)?.use { os ->
+                                os.write(vm.exportBudgetConfigJson().toByteArray(Charsets.UTF_8))
+                            }
+                        }.onSuccess {
+                            Toast.makeText(context, "नियम (Rules JSON) सेव हो गए!", Toast.LENGTH_SHORT).show()
+                        }.onFailure { e ->
+                            Toast.makeText(context, "Export failed: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+
+                val importRulesLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    uri?.let {
+                        runCatching {
+                            val text = context.contentResolver.openInputStream(it)?.bufferedReader()?.use { r -> r.readText() }
+                            if (!text.isNullOrBlank()) vm.importBudgetConfigJson(text) else false
+                        }.onSuccess { ok ->
+                            val msg = if (ok) "नए FY नियम लागू हो गए!" else "अमान्य Rules JSON फाइल!"
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }.onFailure { e ->
+                            Toast.makeText(context, "Import failed: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+
                 val savePdfLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.CreateDocument("application/pdf")
                 ) { uri ->
@@ -209,7 +247,7 @@ class MainActivity : ComponentActivity() {
                     if (uri != null && b != null && t != null) {
                         runCatching {
                             context.contentResolver.openOutputStream(uri, "wt")?.use { os ->
-                                PdfReportGenerator.writeCombinedPdf(b, t, os)
+                                PdfReportGenerator.writeCombinedPdf(b, t, os, vm.budgetConfig.value)
                             }
                         }.onSuccess {
                             Toast.makeText(context, "PDF saved successfully!", Toast.LENGTH_SHORT).show()
@@ -240,7 +278,7 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "आयकर गणना प्रपत्र 2026-27",
+                                        text = "आयकर गणना प्रपत्र ${budgetConfig.fyLabel}",
                                         color = Color.White,
                                         fontSize = 17.sp,
                                         fontWeight = FontWeight.ExtraBold
@@ -261,6 +299,34 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.18f),
+                                    shape = RoundedCornerShape(50),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { showControllerAuthDialog = true }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Lock,
+                                            contentDescription = "Master Controller",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Rules",
+                                            color = Color.White,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Surface(
                                     color = Color.White.copy(alpha = 0.16f),
                                     shape = CircleShape
@@ -423,13 +489,14 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onDuplicate = { vm.duplicateEmployee(it) },
                                 onDelete = { vm.deleteEmployee(it) },
-                                onExportJson = { exportLauncher.launch("RajTaxCalc_Backup_2026_27.json") },
+                                onExportJson = { exportLauncher.launch("RajTaxCalc_Backup_${budgetConfig.fyFileSuffix}.json") },
                                 onImportJson = { importLauncher.launch(arrayOf("application/json", "*/*")) }
                             )
 
                             1 -> if (bundle != null) {
                                 MasterDataScreen(
                                     master = bundle.master,
+                                    config = budgetConfig,
                                     onUpdate = { m, regen -> vm.updateMaster(m, regen) },
                                     onImportIfmsPdf = {
                                         importAsNewEmployee = false
@@ -462,6 +529,7 @@ class MainActivity : ComponentActivity() {
                             3 -> if (bundle != null) {
                                 IncomeDeductionScreen(
                                     inputs = bundle.deductions,
+                                    config = budgetConfig,
                                     onUpdate = { vm.updateDeductions(it) }
                                 )
                             } else EmptySelectionPrompt()
@@ -470,11 +538,12 @@ class MainActivity : ComponentActivity() {
                                 TaxPreviewScreen(
                                     bundle = bundle,
                                     tax = taxResult!!,
+                                    config = budgetConfig,
                                     onOpenCombinedPdf = {
                                         val latestB = vm.currentBundle.value ?: bundle
                                         val latestT = vm.taxResult.value ?: taxResult!!
                                         ReportPrinter.openOrShareCombinedPdf(
-                                            this@MainActivity, latestB, latestT, share = false
+                                            this@MainActivity, latestB, latestT, budgetConfig, share = false
                                         )
                                     },
                                     onSaveCombinedPdf = {
@@ -482,23 +551,23 @@ class MainActivity : ComponentActivity() {
                                         val safeName = latestB.master.employeeName
                                             .ifBlank { "Employee" }
                                             .replace(Regex("[^A-Za-z0-9_]"), "_")
-                                        savePdfLauncher.launch("GA55A_Tax_${safeName}_${System.currentTimeMillis()}.pdf")
+                                        savePdfLauncher.launch("GA55A_Tax_${safeName}_${budgetConfig.fyFileSuffix}_${System.currentTimeMillis()}.pdf")
                                     },
                                     onShareCombinedPdf = {
                                         val latestB = vm.currentBundle.value ?: bundle
                                         val latestT = vm.taxResult.value ?: taxResult!!
                                         ReportPrinter.openOrShareCombinedPdf(
-                                            this@MainActivity, latestB, latestT, share = true
+                                            this@MainActivity, latestB, latestT, budgetConfig, share = true
                                         )
                                     },
                                     onPrintGa55a = {
                                         val latestB = vm.currentBundle.value ?: bundle
-                                        ReportPrinter.printGa55a(this@MainActivity, latestB)
+                                        ReportPrinter.printGa55a(this@MainActivity, latestB, budgetConfig)
                                     },
                                     onPrintTaxSheet = {
                                         val latestB = vm.currentBundle.value ?: bundle
                                         val latestT = vm.taxResult.value ?: taxResult!!
-                                        ReportPrinter.printTaxNewRegime(this@MainActivity, latestB, latestT)
+                                        ReportPrinter.printTaxNewRegime(this@MainActivity, latestB, latestT, budgetConfig)
                                     }
                                 )
                             } else EmptySelectionPrompt()
@@ -507,7 +576,48 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (showWelcomeDialog) {
-                    WelcomeCreatorDialog(onDismiss = { showWelcomeDialog = false })
+                    WelcomeCreatorDialog(
+                        fyLabel = budgetConfig.fyLabel,
+                        onDismiss = { showWelcomeDialog = false }
+                    )
+                }
+
+                if (showControllerAuthDialog) {
+                    MasterControllerAuthDialog(
+                        isDefaultPassword = vm.isDefaultControllerPassword(),
+                        onVerify = { pwd -> vm.verifyControllerPassword(pwd) },
+                        onUnlocked = {
+                            showControllerAuthDialog = false
+                            showControllerDialog = true
+                        },
+                        onDismiss = { showControllerAuthDialog = false }
+                    )
+                }
+
+                if (showControllerDialog) {
+                    MasterControllerDialog(
+                        initialConfig = budgetConfig,
+                        onSave = { newCfg, applyAll ->
+                            vm.saveBudgetConfig(newCfg, applyAll)
+                            Toast.makeText(
+                                context,
+                                "FY ${newCfg.fyLabel} नियम सेव और लागू हो गए ✅",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        onResetDefault = { vm.resetBudgetConfigToDefault() },
+                        onChangePassword = { newPwd ->
+                            vm.updateControllerPassword(newPwd)
+                            Toast.makeText(context, "Controller पासवर्ड बदल गया ✅", Toast.LENGTH_SHORT).show()
+                        },
+                        onExportRulesJson = {
+                            exportRulesLauncher.launch("RajTaxCalc_Rules_FY_${budgetConfig.fyFileSuffix}.json")
+                        },
+                        onImportRulesJson = {
+                            importRulesLauncher.launch(arrayOf("application/json", "*/*"))
+                        },
+                        onDismiss = { showControllerDialog = false }
+                    )
                 }
 
                 if (isParsingPdf) {

@@ -49,7 +49,10 @@ import androidx.compose.ui.window.DialogProperties
 import com.rajtax.calculator.R
 
 @Composable
-fun WelcomeCreatorDialog(onDismiss: () -> Unit) {
+fun WelcomeCreatorDialog(
+    fyLabel: String = "2026-27",
+    onDismiss: () -> Unit
+) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -92,7 +95,7 @@ fun WelcomeCreatorDialog(onDismiss: () -> Unit) {
                             modifier = Modifier.padding(top = 14.dp)
                         ) {
                             Text(
-                                text = "राजस्थान शिक्षा विभाग • FY 2026-27",
+                                text = "राजस्थान शिक्षा विभाग • FY $fyLabel",
                                 color = Color.White,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
