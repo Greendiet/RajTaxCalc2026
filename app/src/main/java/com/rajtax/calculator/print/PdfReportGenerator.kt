@@ -20,14 +20,14 @@ object PdfReportGenerator {
     const val A4_SHORT = 595
     const val A4_LONG = 842
 
-    private const val COLOR_NAVY = 0xFF0F254D.toInt()
-    private const val COLOR_BLUE = 0xFF0B4DB3.toInt()
-    private const val COLOR_LINK_BLUE = 0xFF1D4ED8.toInt()
-    private const val COLOR_TAX_BLUE = 0xFF0369A1.toInt()
-    private const val COLOR_MAROON = 0xFFB91C1C.toInt()
-    private const val COLOR_PURPLE = 0xFF5B21B6.toInt()
-    private const val COLOR_GREEN = 0xFF047857.toInt()
-    private const val COLOR_BLACK = 0xFF0F172A.toInt()
+    private const val COLOR_NAVY = 0xFF091B3D.toInt()
+    private const val COLOR_BLUE = 0xFF003B99.toInt()
+    private const val COLOR_LINK_BLUE = 0xFF0044CC.toInt()
+    private const val COLOR_TAX_BLUE = 0xFF005B96.toInt()
+    private const val COLOR_MAROON = 0xFFB00000.toInt()
+    private const val COLOR_PURPLE = 0xFF4C1D95.toInt()
+    private const val COLOR_GREEN = 0xFF007A33.toInt()
+    private const val COLOR_BLACK = 0xFF000000.toInt()
     private const val COLOR_HDR_BG = 0xFFE6EEF9.toInt()
     private const val COLOR_ZEBRA_BG = 0xFFF8FAFC.toInt()
     private const val COLOR_SPECIAL_BG = 0xFFFFFBEB.toInt()
@@ -99,37 +99,32 @@ object PdfReportGenerator {
         val rightX = A4_LONG - 18f
         val usableW = rightX - leftX // 806 pt
 
-        // Title
-        val officePaint = textPaint(13f, COLOR_MAROON, bold = true, align = Paint.Align.CENTER)
-        canvas.drawText("Office of the ${m.officeName}", leftX + usableW / 2f, 22f, officePaint)
-
-        val subPaint = textPaint(10f, COLOR_NAVY, bold = true, align = Paint.Align.CENTER)
-        canvas.drawText("Salary and Deduction Detail for FY : ${config.fyLabel}", leftX + usableW / 2f, 35f, subPaint)
+        // Title (rendered via StaticLayout for crisp English & Hindi matra shaping)
+        drawSingleLineFitCenter(canvas, "Office of the ${m.officeName}", leftX, 10f, usableW, 16f, 13.2f, COLOR_MAROON, bold = true)
+        drawSingleLineFitCenter(canvas, "Salary and Deduction Detail for FY : ${config.fyLabel}", leftX, 25f, usableW, 13f, 10.2f, COLOR_BLACK, bold = true)
 
         // Employee Info Header (Rows 5 & 6)
-        val lblP = textPaint(8.8f, COLOR_BLACK, bold = true, align = Paint.Align.RIGHT)
-        val valP = textPaint(8.8f, COLOR_BLUE, bold = true, align = Paint.Align.LEFT)
         val postFull = if (m.payLevel.isNotBlank()) "${m.employeePost} (${m.payLevel})" else m.employeePost
+        val yBox1 = 38f
+        val yBox2 = 50f
+        val rowInfoH = 12f
+        drawSingleLineFitRight(canvas, "Name :", leftX, yBox1, 44f, rowInfoH, 9.0f, COLOR_BLACK, bold = true)
+        drawSingleLineFitLeft(canvas, m.employeeName, leftX + 48f, yBox1, 200f, rowInfoH, 9.0f, COLOR_BLUE, bold = true)
+        drawSingleLineFitRight(canvas, "PAN :", leftX + 250f, yBox1, 42f, rowInfoH, 9.0f, COLOR_BLACK, bold = true)
+        drawSingleLineFitLeft(canvas, m.pan, leftX + 296f, yBox1, 105f, rowInfoH, 9.0f, COLOR_BLUE, bold = true)
+        drawSingleLineFitRight(canvas, "TAN :", leftX + 404f, yBox1, 50f, rowInfoH, 9.0f, COLOR_BLACK, bold = true)
+        drawSingleLineFitLeft(canvas, m.officeTan, leftX + 458f, yBox1, 110f, rowInfoH, 9.0f, COLOR_BLUE, bold = true)
+        drawSingleLineFitRight(canvas, "Bank A/c :", leftX + 570f, yBox1, 64f, rowInfoH, 9.0f, COLOR_BLACK, bold = true)
+        drawSingleLineFitLeft(canvas, m.bankAccount, leftX + 638f, yBox1, 165f, rowInfoH, 9.0f, COLOR_BLUE, bold = true)
 
-        val yRow1 = 47f
-        val yRow2 = 58f
-        canvas.drawText("Name :", leftX + 44f, yRow1, lblP)
-        drawClippedLeft(canvas, m.employeeName, leftX + 48f, yRow1, 200f, valP)
-        canvas.drawText("PAN :", leftX + 292f, yRow1, lblP)
-        drawClippedLeft(canvas, m.pan, leftX + 296f, yRow1, 105f, valP)
-        canvas.drawText("TAN :", leftX + 454f, yRow1, lblP)
-        drawClippedLeft(canvas, m.officeTan, leftX + 458f, yRow1, 110f, valP)
-        canvas.drawText("Bank A/c :", leftX + 634f, yRow1, lblP)
-        drawClippedLeft(canvas, m.bankAccount, leftX + 638f, yRow1, 165f, valP)
-
-        canvas.drawText("Post :", leftX + 44f, yRow2, lblP)
-        drawClippedLeft(canvas, postFull, leftX + 48f, yRow2, 200f, valP)
-        canvas.drawText("SI No :", leftX + 292f, yRow2, lblP)
-        drawClippedLeft(canvas, m.siNumber, leftX + 296f, yRow2, 105f, valP)
-        canvas.drawText("GPF No :", leftX + 454f, yRow2, lblP)
-        drawClippedLeft(canvas, m.gpfNumber, leftX + 458f, yRow2, 110f, valP)
-        canvas.drawText("Mobile No. :", leftX + 634f, yRow2, lblP)
-        drawClippedLeft(canvas, m.mobileNo, leftX + 638f, yRow2, 165f, valP)
+        drawSingleLineFitRight(canvas, "Post :", leftX, yBox2, 44f, rowInfoH, 9.0f, COLOR_BLACK, bold = true)
+        drawSingleLineFitLeft(canvas, postFull, leftX + 48f, yBox2, 200f, rowInfoH, 9.0f, COLOR_BLUE, bold = true)
+        drawSingleLineFitRight(canvas, "SI No :", leftX + 250f, yBox2, 42f, rowInfoH, 9.0f, COLOR_BLACK, bold = true)
+        drawSingleLineFitLeft(canvas, m.siNumber, leftX + 296f, yBox2, 105f, rowInfoH, 9.0f, COLOR_BLUE, bold = true)
+        drawSingleLineFitRight(canvas, "GPF No :", leftX + 404f, yBox2, 50f, rowInfoH, 9.0f, COLOR_BLACK, bold = true)
+        drawSingleLineFitLeft(canvas, m.gpfNumber, leftX + 458f, yBox2, 110f, rowInfoH, 9.0f, COLOR_BLUE, bold = true)
+        drawSingleLineFitRight(canvas, "Mobile No. :", leftX + 570f, yBox2, 64f, rowInfoH, 9.0f, COLOR_BLACK, bold = true)
+        drawSingleLineFitLeft(canvas, m.mobileNo, leftX + 638f, yBox2, 165f, rowInfoH, 9.0f, COLOR_BLUE, bold = true)
 
         // 26 Column widths summing to 806 pt
         val colWidths = floatArrayOf(
@@ -297,10 +292,10 @@ object PdfReportGenerator {
                 }
                 val bold = idx in listOf(0, 1, 10, 18, 23, 24)
                 if (idx == 0 || idx == 25) {
-                    val fSz = if (idx == 0 && r.isSpecialRow) 6.7f else 7.3f
+                    val fSz = if (idx == 0 && r.isSpecialRow) 7.0f else 7.6f
                     drawMultilineCenter(canvas, txt, curX, curY, w, rowH, fSz, color, bold)
                 } else {
-                    drawSingleLineFitCenter(canvas, txt, curX, curY, w, rowH, 7.8f, color, bold)
+                    drawSingleLineFitCenter(canvas, txt, curX, curY, w, rowH, 8.2f, color, bold)
                 }
                 curX += w
             }
@@ -348,7 +343,7 @@ object PdfReportGenerator {
                 else -> COLOR_NAVY
             }
             if (txt.isNotEmpty()) {
-                drawVerticalCenter(canvas, txt, curX, curY, w, totalRowH, 8.2f, color, bold = true)
+                drawVerticalCenter(canvas, txt, curX, curY, w, totalRowH, 8.4f, color, bold = true)
             }
             curX += w
         }
@@ -361,14 +356,12 @@ object PdfReportGenerator {
         canvas.drawLine(leftX, curY, tableRight, curY, thickBorder)
 
         // Footer Signatures (extra space above for pen signature / DDO stamp)
-        val sigTitleP = textPaint(9.5f, COLOR_LINK_BLUE, bold = true, align = Paint.Align.CENTER)
-        val sigNameP = textPaint(8.5f, COLOR_NAVY, bold = true, align = Paint.Align.CENTER)
-        val sigY = tableBottom + 42f
-        canvas.drawText("Signature of Employee", leftX + 135f, sigY, sigTitleP)
-        canvas.drawText("(${m.employeeName})", leftX + 135f, sigY + 11f, sigNameP)
+        val sigY = tableBottom + 34f
+        drawSingleLineFitCenter(canvas, "Signature of Employee", leftX + 25f, sigY, 220f, 12f, 9.5f, COLOR_LINK_BLUE, bold = true)
+        drawSingleLineFitCenter(canvas, "(${m.employeeName})", leftX + 25f, sigY + 12f, 220f, 12f, 8.8f, COLOR_BLACK, bold = true)
 
-        canvas.drawText("Signature of DDO", tableRight - 135f, sigY, sigTitleP)
-        canvas.drawText("(${m.ddoName})", tableRight - 135f, sigY + 11f, sigNameP)
+        drawSingleLineFitCenter(canvas, "Signature of DDO", tableRight - 245f, sigY, 220f, 12f, 9.5f, COLOR_LINK_BLUE, bold = true)
+        drawSingleLineFitCenter(canvas, "(${m.ddoName})", tableRight - 245f, sigY + 12f, 220f, 12f, 8.8f, COLOR_BLACK, bold = true)
     }
 
     fun drawTaxNewRegimePage(
@@ -384,15 +377,10 @@ object PdfReportGenerator {
 
         val leftX = 20f
         val totalW = A4_SHORT - 40f // 555 pt
-        val centerX = leftX + totalW / 2f
 
-        val officeP = textPaint(12f, COLOR_MAROON, bold = true, align = Paint.Align.CENTER)
-        val titleP = textPaint(14.5f, COLOR_PURPLE, bold = true, align = Paint.Align.CENTER)
-        val subP = textPaint(11f, COLOR_GREEN, bold = true, align = Paint.Align.CENTER)
-
-        canvas.drawText("Office of the ${m.officeName}", centerX, 22f, officeP)
-        canvas.drawText("आयकर गणना प्रपत्र वित्तीय वर्ष : ${config.fyLabel}", centerX, 39f, titleP)
-        canvas.drawText("New Tax Regime", centerX, 52f, subP)
+        drawSingleLineFitCenter(canvas, "Office of the ${m.officeName}", leftX, 11f, totalW, 15f, 12.2f, COLOR_MAROON, bold = true)
+        drawSingleLineFitCenter(canvas, "आयकर गणना प्रपत्र वित्तीय वर्ष : ${config.fyLabel}", leftX, 27f, totalW, 18f, 14.5f, COLOR_PURPLE, bold = true)
+        drawSingleLineFitCenter(canvas, "New Tax Regime", leftX, 44f, totalW, 13f, 11.2f, COLOR_GREEN, bold = true)
 
         val colSnW = 26f
         val colDescW = 371f
@@ -440,9 +428,9 @@ object PdfReportGenerator {
             val bold = true
             val alignLeft = idx == 2 || idx == 4 || idx == 1
             if (alignLeft) {
-                drawSingleLineFitLeft(canvas, r1Texts[idx], rx + 4f, y, w - 8f, r1H, 9.0f, r1Colors[idx], bold)
+                drawSingleLineFitLeft(canvas, r1Texts[idx], rx + 4f, y, w - 8f, r1H, 9.2f, r1Colors[idx], bold)
             } else {
-                drawSingleLineFitCenter(canvas, r1Texts[idx], rx, y, w, r1H, 9.0f, r1Colors[idx], bold)
+                drawSingleLineFitCenter(canvas, r1Texts[idx], rx, y, w, r1H, 9.2f, r1Colors[idx], bold)
             }
             rx += w
         }
@@ -581,17 +569,15 @@ object PdfReportGenerator {
         canvas.drawRect(leftX, 59f, leftX + totalW, y, thickBorder)
 
         // Signatures (extra 42pt space above for pen signature / DDO stamp)
-        val sigTitleP = textPaint(9.8f, COLOR_LINK_BLUE, bold = true, align = Paint.Align.CENTER)
-        val sigNameP = textPaint(8.8f, COLOR_BLACK, bold = true, align = Paint.Align.CENTER)
-        val sigY = y + 42f
-        canvas.drawText("Signature of Employee", leftX + totalW * 0.25f, sigY, sigTitleP)
-        canvas.drawText("(${m.employeeName})", leftX + totalW * 0.25f, sigY + 12f, sigNameP)
+        val sigY = y + 34f
+        drawSingleLineFitCenter(canvas, "Signature of Employee", leftX, sigY, totalW * 0.5f, 12f, 9.8f, COLOR_LINK_BLUE, bold = true)
+        drawSingleLineFitCenter(canvas, "(${m.employeeName})", leftX, sigY + 12f, totalW * 0.5f, 12f, 8.8f, COLOR_BLACK, bold = true)
 
-        canvas.drawText("Signature of DDO", leftX + totalW * 0.75f, sigY, sigTitleP)
-        canvas.drawText("(${m.ddoName})", leftX + totalW * 0.75f, sigY + 12f, sigNameP)
+        drawSingleLineFitCenter(canvas, "Signature of DDO", leftX + totalW * 0.5f, sigY, totalW * 0.5f, 12f, 9.8f, COLOR_LINK_BLUE, bold = true)
+        drawSingleLineFitCenter(canvas, "(${m.ddoName})", leftX + totalW * 0.5f, sigY + 12f, totalW * 0.5f, 12f, 8.8f, COLOR_BLACK, bold = true)
 
         // Disclaimer box
-        val discTop = sigY + 21f
+        val discTop = sigY + 28f
         val discH = 31f
         canvas.drawRect(leftX, discTop, leftX + totalW, discTop + discH, bgPaint)
         canvas.drawRect(leftX, discTop, leftX + totalW, discTop + discH, thinBorder)
@@ -602,8 +588,8 @@ object PdfReportGenerator {
             discTop,
             totalW - 12f,
             discH,
-            7.8f,
-            COLOR_NAVY,
+            8.0f,
+            COLOR_BLACK,
             bold = true
         )
     }
@@ -614,20 +600,36 @@ object PdfReportGenerator {
         bold: Boolean = false,
         align: Paint.Align = Paint.Align.LEFT
     ): TextPaint {
-        return TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        return TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
             textSize = size
             this.color = color
-            typeface = Typeface.create(Typeface.SANS_SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL)
+            typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             textAlign = align
         }
     }
 
-    private fun drawClippedLeft(canvas: Canvas, text: String, x: Float, baselineY: Float, maxW: Float, paint: TextPaint) {
-        val p = TextPaint(paint)
-        while (p.measureText(text) > maxW && p.textSize > 5.5f) {
-            p.textSize -= 0.4f
+    private fun buildSingleLineLayout(
+        text: String,
+        maxWidth: Float,
+        maxSize: Float,
+        minSize: Float,
+        color: Int,
+        bold: Boolean,
+        alignment: Layout.Alignment
+    ): StaticLayout {
+        var sz = maxSize
+        val boxW = maxWidth.toInt().coerceAtLeast(10)
+        while (true) {
+            val p = textPaint(sz, color, bold, Paint.Align.LEFT)
+            val layout = StaticLayout.Builder.obtain(text, 0, text.length, p, boxW)
+                .setAlignment(alignment)
+                .setIncludePad(false)
+                .build()
+            if ((layout.lineCount <= 1 && layout.getLineWidth(0) <= boxW.toFloat()) || sz <= minSize) {
+                return layout
+            }
+            sz -= 0.25f
         }
-        canvas.drawText(text, x, baselineY, p)
     }
 
     private fun drawSingleLineFitCenter(
@@ -642,13 +644,13 @@ object PdfReportGenerator {
         bold: Boolean
     ) {
         if (text.isEmpty()) return
-        val p = textPaint(maxSize, color, bold, Paint.Align.CENTER)
-        while (p.measureText(text) > w - 3f && p.textSize > 4.6f) {
-            p.textSize -= 0.3f
-        }
-        val fm = p.fontMetrics
-        val baseY = y + h / 2f - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(text, x + w / 2f, baseY, p)
+        val usableW = (w - 3f).coerceAtLeast(8f)
+        val layout = buildSingleLineLayout(text, usableW, maxSize, 4.6f, color, bold, Layout.Alignment.ALIGN_CENTER)
+        val dy = y + ((h - layout.height) / 2f).coerceAtLeast(0.5f)
+        canvas.save()
+        canvas.translate(x + (w - usableW) / 2f, dy)
+        layout.draw(canvas)
+        canvas.restore()
     }
 
     private fun drawSingleLineFitLeft(
@@ -663,13 +665,12 @@ object PdfReportGenerator {
         bold: Boolean
     ) {
         if (text.isEmpty()) return
-        val p = textPaint(maxSize, color, bold, Paint.Align.LEFT)
-        while (p.measureText(text) > w && p.textSize > 5f) {
-            p.textSize -= 0.3f
-        }
-        val fm = p.fontMetrics
-        val baseY = y + h / 2f - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(text, x, baseY, p)
+        val layout = buildSingleLineLayout(text, w, maxSize, 5.0f, color, bold, Layout.Alignment.ALIGN_NORMAL)
+        val dy = y + ((h - layout.height) / 2f).coerceAtLeast(0.5f)
+        canvas.save()
+        canvas.translate(x, dy)
+        layout.draw(canvas)
+        canvas.restore()
     }
 
     private fun drawSingleLineFitRight(
@@ -684,13 +685,12 @@ object PdfReportGenerator {
         bold: Boolean
     ) {
         if (text.isEmpty()) return
-        val p = textPaint(maxSize, color, bold, Paint.Align.RIGHT)
-        while (p.measureText(text) > w && p.textSize > 5f) {
-            p.textSize -= 0.3f
-        }
-        val fm = p.fontMetrics
-        val baseY = y + h / 2f - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(text, x + w, baseY, p)
+        val layout = buildSingleLineLayout(text, w, maxSize, 5.0f, color, bold, Layout.Alignment.ALIGN_OPPOSITE)
+        val dy = y + ((h - layout.height) / 2f).coerceAtLeast(0.5f)
+        canvas.save()
+        canvas.translate(x, dy)
+        layout.draw(canvas)
+        canvas.restore()
     }
 
     @Suppress("DEPRECATION")
