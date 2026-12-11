@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main, master, beta-pdf-import ]
+    branches: [ main, master, beta-pdf-import, beta-master-controller ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:

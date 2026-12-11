@@ -10,6 +10,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import com.rajtax.calculator.data.EmployeeProfileBundle
 import com.rajtax.calculator.engine.IndianFormat
+import com.rajtax.calculator.model.BudgetConfig
 import com.rajtax.calculator.model.TaxComputationResult
 import java.io.OutputStream
 
@@ -29,11 +30,15 @@ object PdfReportGenerator {
     private const val COLOR_BLACK = 0xFF000000.toInt()
     private const val COLOR_HDR_BG = 0xFFF5F7FB.toInt()
 
-    fun writeGa55aPdf(bundle: EmployeeProfileBundle, out: OutputStream) {
+    fun writeGa55aPdf(
+        bundle: EmployeeProfileBundle,
+        out: OutputStream,
+        config: BudgetConfig = BudgetConfig.default()
+    ) {
         val doc = PdfDocument()
         val pageInfo = PdfDocument.PageInfo.Builder(A4_LONG, A4_SHORT, 1).create()
         val page = doc.startPage(pageInfo)
-        drawGa55aPage(page.canvas, bundle)
+        drawGa55aPage(page.canvas, bundle, config)
         doc.finishPage(page)
         doc.writeTo(out)
         doc.close()
@@ -42,12 +47,13 @@ object PdfReportGenerator {
     fun writeTaxNewRegimePdf(
         bundle: EmployeeProfileBundle,
         tax: TaxComputationResult,
-        out: OutputStream
+        out: OutputStream,
+        config: BudgetConfig = BudgetConfig.default()
     ) {
         val doc = PdfDocument()
         val pageInfo = PdfDocument.PageInfo.Builder(A4_SHORT, A4_LONG, 1).create()
         val page = doc.startPage(pageInfo)
-        drawTaxNewRegimePage(page.canvas, bundle, tax)
+        drawTaxNewRegimePage(page.canvas, bundle, tax, config)
         doc.finishPage(page)
         doc.writeTo(out)
         doc.close()
@@ -56,25 +62,30 @@ object PdfReportGenerator {
     fun writeCombinedPdf(
         bundle: EmployeeProfileBundle,
         tax: TaxComputationResult,
-        out: OutputStream
+        out: OutputStream,
+        config: BudgetConfig = BudgetConfig.default()
     ) {
         val doc = PdfDocument()
 
         val p1Info = PdfDocument.PageInfo.Builder(A4_LONG, A4_SHORT, 1).create()
         val p1 = doc.startPage(p1Info)
-        drawGa55aPage(p1.canvas, bundle)
+        drawGa55aPage(p1.canvas, bundle, config)
         doc.finishPage(p1)
 
         val p2Info = PdfDocument.PageInfo.Builder(A4_SHORT, A4_LONG, 2).create()
         val p2 = doc.startPage(p2Info)
-        drawTaxNewRegimePage(p2.canvas, bundle, tax)
+        drawTaxNewRegimePage(p2.canvas, bundle, tax, config)
         doc.finishPage(p2)
 
         doc.writeTo(out)
         doc.close()
     }
 
-    fun drawGa55aPage(canvas: Canvas, bundle: EmployeeProfileBundle) {
+    fun drawGa55aPage(
+        canvas: Canvas,
+        bundle: EmployeeProfileBundle,
+        config: BudgetConfig = BudgetConfig.default()
+    ) {
         canvas.drawColor(Color.WHITE)
         val m = bundle.master
         val h = bundle.headings
@@ -89,7 +100,7 @@ object PdfReportGenerator {
         canvas.drawText("Office of the ${m.officeName}", leftX + usableW / 2f, 22f, officePaint)
 
         val subPaint = textPaint(10f, COLOR_NAVY, bold = true, align = Paint.Align.CENTER)
-        canvas.drawText("Salary and Deduction Detail for FY : 2026-27", leftX + usableW / 2f, 35f, subPaint)
+        canvas.drawText("Salary and Deduction Detail for FY : ${config.fyLabel}", leftX + usableW / 2f, 35f, subPaint)
 
         // Employee Info Header (Rows 5 & 6)
         val lblP = textPaint(8.5f, COLOR_NAVY, bold = true, align = Paint.Align.RIGHT)
@@ -342,11 +353,13 @@ object PdfReportGenerator {
     fun drawTaxNewRegimePage(
         canvas: Canvas,
         bundle: EmployeeProfileBundle,
-        t: TaxComputationResult
+        t: TaxComputationResult,
+        config: BudgetConfig = BudgetConfig.default()
     ) {
         canvas.drawColor(Color.WHITE)
         val m = bundle.master
         val fmt = IndianFormat::format
+        val slabDescs = config.slabDescriptions(fmt)
 
         val leftX = 20f
         val totalW = A4_SHORT - 40f // 555 pt
@@ -357,7 +370,7 @@ object PdfReportGenerator {
         val subP = textPaint(11f, COLOR_GREEN, bold = true, align = Paint.Align.CENTER)
 
         canvas.drawText("Office of the ${m.officeName}", centerX, 24f, officeP)
-        canvas.drawText("आयकर गणना प्रपत्र वित्तीय वर्ष : 2026-27", centerX, 42f, titleP)
+        canvas.drawText("आयकर गणना प्रपत्र वित्तीय वर्ष : ${config.fyLabel}", centerX, 42f, titleP)
         canvas.drawText("New Tax Regime", centerX, 55f, subP)
 
         val colSnW = 26f
@@ -412,13 +425,13 @@ object PdfReportGenerator {
         )
 
         val rowsSpec = listOf(
-            TaxPdfRow("2", "आय : वित्तीय वर्ष :- 2026-27 में प्राप्त कुल वेतन (कर योग्य सुविधाओं के मूल्य सहित)", amtText = fmt(t.row2GrossSalary), amtColor = COLOR_BLUE),
+            TaxPdfRow("2", "आय : वित्तीय वर्ष :- ${config.fyLabel} में प्राप्त कुल वेतन (कर योग्य सुविधाओं के मूल्य सहित)", amtText = fmt(t.row2GrossSalary), amtColor = COLOR_BLUE),
             TaxPdfRow("3", "घटायें- धारा 10(14) के अन्तर्गत अन्य भत्ते जो कर मुक्त है।", amtText = fmt(t.row3ExemptSec10_14)),
             TaxPdfRow("4", "शेष (2-3)", amtText = fmt(t.row4Balance), descColor = COLOR_BLUE, descBold = true, descRight = true, amtColor = COLOR_BLUE),
 
-            TaxPdfRow("5", "स्टैण्डर्ड डिडक्शन (Standard Deduction) 75,000 (अधिकतम) धारा 16 (ia)", midText = fmt(t.row5StdDeduction), spanMidAndDesc = false),
-            TaxPdfRow("6", "एनपीएस योजना में नियोक्ता द्वारा पेंशन अंशदान की राशि धारा 80CCD(2) upto 14%", midText = fmt(t.row6NpsEmployer), spanMidAndDesc = false),
-            TaxPdfRow("7", "पारिवारिक पेंशन पर मानक कटौती धारा 57 अधिकतम 25,000 रूपये", midText = fmt(t.row7FamilyPensionDed), spanMidAndDesc = false),
+            TaxPdfRow("5", "स्टैण्डर्ड डिडक्शन (Standard Deduction) ${fmt(config.stdDeductionDefault)} (अधिकतम) धारा 16 (ia)", midText = fmt(t.row5StdDeduction), spanMidAndDesc = false),
+            TaxPdfRow("6", "एनपीएस योजना में नियोक्ता द्वारा पेंशन अंशदान की राशि धारा 80CCD(2) upto ${config.npsMaxPercent}%", midText = fmt(t.row6NpsEmployer), spanMidAndDesc = false),
+            TaxPdfRow("7", "पारिवारिक पेंशन पर मानक कटौती धारा 57 अधिकतम ${fmt(config.familyPensionMaxLimit)} रूपये", midText = fmt(t.row7FamilyPensionDed), spanMidAndDesc = false),
             TaxPdfRow("8", "नई कर व्यवस्था के तहत कोई अन्य कटौती", midText = fmt(t.row8OtherDeduction), spanMidAndDesc = false),
             TaxPdfRow("9", "कुल कटौती ( 5 + 6 + 7 + 8)", amtText = fmt(t.row9TotalDeduction), descColor = COLOR_BLUE, descBold = true, descRight = true),
             TaxPdfRow("10", "शेष (4-9)", amtText = fmt(t.row10Balance), descColor = COLOR_BLUE, descBold = true, descRight = true, amtColor = COLOR_BLUE),
@@ -430,25 +443,25 @@ object PdfReportGenerator {
             TaxPdfRow("15", "कुल आय की राशि को सम्पूर्ण करना ( दस के गुणक में ) धारा 288A", amtText = fmt(t.row15RoundedIncome288A), descColor = COLOR_MAROON, descBold = true, amtColor = COLOR_MAROON),
             TaxPdfRow("16", "आयकर की गणना उपरोक्त कॉलम 15 के आधार पर", descBold = true),
             TaxPdfRow("17", "नई कर व्यवस्था की स्लैब (For Individuals & HUFs)", midText = "दर", descColor = COLOR_BLUE, descBold = true, midColor = COLOR_BLACK, spanMidAndDesc = false),
-            TaxPdfRow("18", "रूपये 4,00,000 तक", midText = "Nil", amtText = fmt(t.slab0To4L), spanMidAndDesc = false),
-            TaxPdfRow("19", "रूपये 4,00,001 से रूपये 8,00,000 तक", midText = "5%", amtText = fmt(t.slab4LTo8L), spanMidAndDesc = false),
-            TaxPdfRow("20", "रूपये 8,00,001 से रूपये 12,00,000 तक", midText = "10%", amtText = fmt(t.slab8LTo12L), spanMidAndDesc = false),
-            TaxPdfRow("21", "रूपये 12,00,001 से रूपये 16,00,000 तक", midText = "15%", amtText = fmt(t.slab12LTo16L), spanMidAndDesc = false),
-            TaxPdfRow("22", "रूपये 16,00,001 से रूपये 20,00,000 तक", midText = "20%", amtText = fmt(t.slab16LTo20L), spanMidAndDesc = false),
-            TaxPdfRow("23", "रूपये 20,00,001 से रूपये 24,00,000 तक", midText = "25%", amtText = fmt(t.slab20LTo24L), spanMidAndDesc = false),
-            TaxPdfRow("24", "रूपये 24,00,001 से अधिक", midText = "30%", amtText = fmt(t.slabAbove24L), spanMidAndDesc = false),
+            TaxPdfRow("18", slabDescs[0].first, midText = slabDescs[0].second, amtText = fmt(t.slab0To4L), spanMidAndDesc = false),
+            TaxPdfRow("19", slabDescs[1].first, midText = slabDescs[1].second, amtText = fmt(t.slab4LTo8L), spanMidAndDesc = false),
+            TaxPdfRow("20", slabDescs[2].first, midText = slabDescs[2].second, amtText = fmt(t.slab8LTo12L), spanMidAndDesc = false),
+            TaxPdfRow("21", slabDescs[3].first, midText = slabDescs[3].second, amtText = fmt(t.slab12LTo16L), spanMidAndDesc = false),
+            TaxPdfRow("22", slabDescs[4].first, midText = slabDescs[4].second, amtText = fmt(t.slab16LTo20L), spanMidAndDesc = false),
+            TaxPdfRow("23", slabDescs[5].first, midText = slabDescs[5].second, amtText = fmt(t.slab20LTo24L), spanMidAndDesc = false),
+            TaxPdfRow("24", slabDescs[6].first, midText = slabDescs[6].second, amtText = fmt(t.slabAbove24L), spanMidAndDesc = false),
             TaxPdfRow("25", "योग आयकर", amtText = fmt(t.row25TotalIncomeTax), descColor = COLOR_MAROON, descBold = true, amtColor = COLOR_MAROON),
             TaxPdfRow("26", "छूट धारा 87(A) / Marginal Relief U/S 115 BAC (1A)", amtText = fmt(t.row26Rebate87AOrMarginalRelief), amtColor = COLOR_BLACK),
             TaxPdfRow("27", "शेष आयकर (25-26)", amtText = fmt(t.row27BalanceTax), descColor = COLOR_MAROON, descBold = true, amtColor = COLOR_MAROON),
-            TaxPdfRow("28", "आयकर पर उपकर (शिक्षा उपकर 2% एवं उच्च शिक्षा के लिए अधिभार 2%) कुल 4%", amtText = fmt(t.row28Cess4Percent), amtColor = COLOR_BLACK),
+            TaxPdfRow("28", "आयकर पर उपकर (शिक्षा उपकर 2% एवं उच्च शिक्षा के लिए अधिभार 2%) कुल ${config.cessPercent}%", amtText = fmt(t.row28Cess4Percent), amtColor = COLOR_BLACK),
             TaxPdfRow("29", "कुल आयकर (27 + 28)", amtText = fmt(t.row29TotalTaxWithCess), descColor = COLOR_MAROON, descBold = true, amtColor = COLOR_MAROON),
             TaxPdfRow("30", "घटाइये :- धारा 89 के तहत राहत", amtText = fmt(t.row30ReliefSec89), amtColor = COLOR_BLACK),
             TaxPdfRow("31", "कुल आयकर देयता (Total Income Tax Liability)", amtText = fmt(t.row31TotalTaxLiability), descColor = COLOR_MAROON, descBold = true, amtColor = COLOR_MAROON),
             TaxPdfRow("32", "वेतन बिल से आयकर कटौती का विवरण", descColor = COLOR_BLUE, descBold = true, spanAllDescCols = true),
-            TaxPdfRow("33", "नवम्बर 2026 तक आयकर कटौती", midText = fmt(t.row33TdsUptoNov), spanMidAndDesc = false),
-            TaxPdfRow("34", "दिसम्बर 2026 में आयकर कटौती", midText = fmt(t.row34TdsDec), spanMidAndDesc = false),
-            TaxPdfRow("35", "जनवरी 2027 में आयकर कटौती", midText = fmt(t.row35TdsJan), spanMidAndDesc = false),
-            TaxPdfRow("36", "फरवरी 2027 में आयकर कटौती", midText = fmt(t.row36TdsFeb), spanMidAndDesc = false),
+            TaxPdfRow("33", "नवम्बर ${config.startYear} तक आयकर कटौती", midText = fmt(t.row33TdsUptoNov), spanMidAndDesc = false),
+            TaxPdfRow("34", "दिसम्बर ${config.startYear} में आयकर कटौती", midText = fmt(t.row34TdsDec), spanMidAndDesc = false),
+            TaxPdfRow("35", "जनवरी ${config.endYear} में आयकर कटौती", midText = fmt(t.row35TdsJan), spanMidAndDesc = false),
+            TaxPdfRow("36", "फरवरी ${config.endYear} में आयकर कटौती", midText = fmt(t.row36TdsFeb), spanMidAndDesc = false),
             TaxPdfRow("37", "अन्य बिलों से आयकर कटौती ( बोनस, एरियर, सरेण्डर आदि से)", midText = fmt(t.row37TdsOtherBills), spanMidAndDesc = false),
             TaxPdfRow("38", "वेतन बिल के अतिरिक्त आयकर कटौती (अग्रिम कर आदि)", midText = fmt(t.row38TdsOtherThanSalary), spanMidAndDesc = false),
             TaxPdfRow("39", "कुल आयकर जमा (Total of 33 to 38)", amtText = fmt(t.row39TotalTaxDeposited), descColor = COLOR_MAROON, descBold = true, amtColor = COLOR_TAX_BLUE)

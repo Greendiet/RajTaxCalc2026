@@ -14,6 +14,7 @@ import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import androidx.core.content.FileProvider
 import com.rajtax.calculator.data.EmployeeProfileBundle
+import com.rajtax.calculator.model.BudgetConfig
 import com.rajtax.calculator.model.TaxComputationResult
 import java.io.File
 import java.io.FileOutputStream
@@ -24,6 +25,7 @@ object ReportPrinter {
         activity: Activity,
         bundle: EmployeeProfileBundle,
         tax: TaxComputationResult,
+        config: BudgetConfig = BudgetConfig.default(),
         share: Boolean = false
     ) {
         val dir = File(activity.cacheDir, "pdfs").apply {
@@ -33,9 +35,9 @@ object ReportPrinter {
         val safeName = bundle.master.employeeName.ifBlank { "Employee" }
             .replace(Regex("[^A-Za-z0-9_]"), "_")
         val stamp = System.currentTimeMillis()
-        val outFile = File(dir, "GA55A_Tax_${safeName}_2026_27_${stamp}.pdf")
+        val outFile = File(dir, "GA55A_Tax_${safeName}_${config.fyFileSuffix}_${stamp}.pdf")
         FileOutputStream(outFile).use { fos ->
-            PdfReportGenerator.writeCombinedPdf(bundle, tax, fos)
+            PdfReportGenerator.writeCombinedPdf(bundle, tax, fos, config)
         }
         val uri = FileProvider.getUriForFile(
             activity,
@@ -57,9 +59,13 @@ object ReportPrinter {
         activity.startActivity(Intent.createChooser(intent, if (share) "Share PDF" else "Open PDF"))
     }
 
-    fun printGa55a(activity: Activity, bundle: EmployeeProfileBundle) {
+    fun printGa55a(
+        activity: Activity,
+        bundle: EmployeeProfileBundle,
+        config: BudgetConfig = BudgetConfig.default()
+    ) {
         val safeName = bundle.master.employeeName.ifBlank { "Employee" }.replace(" ", "_")
-        val jobName = "GA55A_${safeName}_2026_27"
+        val jobName = "GA55A_${safeName}_${config.fyFileSuffix}"
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
         val attrs = PrintAttributes.Builder()
             .setMediaSize(PrintAttributes.MediaSize.ISO_A4.asLandscape())
@@ -72,7 +78,7 @@ object ReportPrinter {
                 1
             ).create()
             val page = doc.startPage(info)
-            PdfReportGenerator.drawGa55aPage(page.canvas, bundle)
+            PdfReportGenerator.drawGa55aPage(page.canvas, bundle, config)
             doc.finishPage(page)
         }, attrs)
     }
@@ -80,10 +86,11 @@ object ReportPrinter {
     fun printTaxNewRegime(
         activity: Activity,
         bundle: EmployeeProfileBundle,
-        tax: TaxComputationResult
+        tax: TaxComputationResult,
+        config: BudgetConfig = BudgetConfig.default()
     ) {
         val safeName = bundle.master.employeeName.ifBlank { "Employee" }.replace(" ", "_")
-        val jobName = "Tax_NewRegime_${safeName}_2026_27"
+        val jobName = "Tax_NewRegime_${safeName}_${config.fyFileSuffix}"
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
         val attrs = PrintAttributes.Builder()
             .setMediaSize(PrintAttributes.MediaSize.ISO_A4.asPortrait())
@@ -96,7 +103,7 @@ object ReportPrinter {
                 1
             ).create()
             val page = doc.startPage(info)
-            PdfReportGenerator.drawTaxNewRegimePage(page.canvas, bundle, tax)
+            PdfReportGenerator.drawTaxNewRegimePage(page.canvas, bundle, tax, config)
             doc.finishPage(page)
         }, attrs)
     }
