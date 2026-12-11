@@ -142,7 +142,7 @@ fun MasterDataScreen(
                 DropdownSelector(
                     label = "HRA दर (Rate)",
                     selected = master.hraRate,
-                    options = TaxCalculationEngine.HRA_OPTIONS,
+                    options = config.hraOptions,
                     onSelected = { onUpdate(master.copy(hraRate = it), false) },
                     modifier = Modifier.weight(1f)
                 )

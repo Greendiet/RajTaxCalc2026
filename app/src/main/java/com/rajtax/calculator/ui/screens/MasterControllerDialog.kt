@@ -237,6 +237,7 @@ fun MasterControllerDialog(
 
     var incPctText by remember(initialConfig) { mutableStateOf(initialConfig.incrementPercent.toString()) }
     var stdOptsText by remember(initialConfig) { mutableStateOf(initialConfig.stdDeductionOptions.joinToString(", ")) }
+    var hraOptsText by remember(initialConfig) { mutableStateOf(initialConfig.hraOptions.joinToString(", ")) }
     var gisOptsText by remember(initialConfig) { mutableStateOf(initialConfig.gisOptions.joinToString(", ")) }
     var ccaOptsText by remember(initialConfig) { mutableStateOf(initialConfig.ccaOptions.joinToString(", ")) }
 
@@ -621,6 +622,18 @@ fun MasterControllerDialog(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         OutlinedTextField(
+                            value = hraOptsText,
+                            onValueChange = {
+                                hraOptsText = it
+                                val parsed = it.split(",").map { s -> s.trim() }.filter { s -> s.isNotEmpty() }
+                                if (parsed.isNotEmpty()) draft = draft.copy(hraOptions = parsed)
+                            },
+                            label = { Text("HRA दर विकल्प (Comma separated)", fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedTextField(
                             value = gisOptsText,
                             onValueChange = {
                                 gisOptsText = it
@@ -747,6 +760,7 @@ fun MasterControllerDialog(
                     draft = reset
                     incPctText = reset.incrementPercent.toString()
                     stdOptsText = reset.stdDeductionOptions.joinToString(", ")
+                    hraOptsText = reset.hraOptions.joinToString(", ")
                     gisOptsText = reset.gisOptions.joinToString(", ")
                     ccaOptsText = reset.ccaOptions.joinToString(", ")
                     showResetConfirm = false

@@ -23,6 +23,7 @@ data class BudgetConfig(
     val hitkariOtherCadreAmount: Long = 250L,
     val hitkariMonth: Int = 12,
     val gisMonth: Int = 4,
+    val hraOptions: List<String> = listOf("NA", "10%", "20%", "30%"),
     val gisOptions: List<Long> = listOf(0L, 700L, 1400L, 2100L),
     val ccaOptions: List<String> = listOf("NA", "320", "620", "1000", "1240"),
     val stdDeductionDefault: Long = 75_000L,

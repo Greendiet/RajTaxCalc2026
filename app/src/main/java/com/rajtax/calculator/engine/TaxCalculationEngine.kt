@@ -74,12 +74,10 @@ object TaxCalculationEngine {
     }
 
     fun parseHraRate(hraRate: String): Double {
-        return when (hraRate) {
-            "10%" -> 0.10
-            "20%" -> 0.20
-            "30%" -> 0.30
-            else -> 0.0
-        }
+        val trimmed = hraRate.trim()
+        if (trimmed.equals("NA", ignoreCase = true) || trimmed.isBlank()) return 0.0
+        val pct = trimmed.removeSuffix("%").trim().toDoubleOrNull() ?: return 0.0
+        return (pct / 100.0).coerceAtLeast(0.0)
     }
 
     fun parseCca(ccaAmount: String): Long {
