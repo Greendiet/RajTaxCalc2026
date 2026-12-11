@@ -33,6 +33,7 @@ object PdfReportGenerator {
     private const val COLOR_SPECIAL_BG = 0xFFFFFBEB.toInt()
     private const val COLOR_SUBTOTAL_BG = 0xFFF1F5FD.toInt()
     private const val COLOR_PAY_BG = 0xFFFEE2E2.toInt()
+    private const val COLOR_REFUND_BG = 0xFFE6F9F0.toInt()
 
     fun writeGa55aPdf(
         bundle: EmployeeProfileBundle,
@@ -567,13 +568,19 @@ object PdfReportGenerator {
             idx++
         }
 
-        // Final Payable Row (Red Highlight Color!)
+        // Final Payable / Refundable Row (Red if Payable > 0, Green if Refundable/Nil <= 0)
         val payH = 22f
-        canvas.drawRect(leftX, y, leftX + totalW, y + payH, payBg)
+        val isPayable = t.payableOrRefundable > 0L
+        val finalRowBg = Paint().apply {
+            color = if (isPayable) COLOR_PAY_BG else COLOR_REFUND_BG
+            style = Paint.Style.FILL
+        }
+        val finalTextColor = if (isPayable) COLOR_MAROON else COLOR_GREEN
+        canvas.drawRect(leftX, y, leftX + totalW, y + payH, finalRowBg)
         canvas.drawRect(leftX, y, xAmt, y + payH, thickBorder)
-        drawSingleLineFitRight(canvas, t.payableLabel, leftX + 6f, y, (xAmt - leftX) - 12f, payH, 10.2f, COLOR_MAROON, bold = true)
+        drawSingleLineFitRight(canvas, t.payableLabel, leftX + 6f, y, (xAmt - leftX) - 12f, payH, 10.2f, finalTextColor, bold = true)
         canvas.drawRect(xAmt, y, leftX + totalW, y + payH, thickBorder)
-        drawSingleLineFitRight(canvas, fmt(t.payableOrRefundable), xAmt + 4f, y, colAmtW - 10f, payH, 10.5f, COLOR_MAROON, bold = true)
+        drawSingleLineFitRight(canvas, fmt(t.payableOrRefundable), xAmt + 4f, y, colAmtW - 10f, payH, 10.5f, finalTextColor, bold = true)
         y += payH
 
         // Outer border for clean sharp print framing

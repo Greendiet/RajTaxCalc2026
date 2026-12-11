@@ -89,6 +89,7 @@ import com.rajtax.calculator.ui.theme.RajTaxTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 private data class NavTabItem(val title: String, val icon: ImageVector)
 
@@ -441,21 +442,36 @@ class MainActivity : ComponentActivity() {
                                             color = Color(0xFF1D4ED8)
                                         )
                                     }
+                                    val isPayable = t.payableOrRefundable > 0L
+                                    val isRefundable = t.payableOrRefundable < 0L
+                                    val statusBg = if (isPayable) Color(0xFFFEF2F2) else Color(0xFFECFDF5)
+                                    val statusBorder = if (isPayable) Color(0xFFFECACA) else Color(0xFFA7F3D0)
+                                    val statusColor = if (isPayable) Color(0xFFC00000) else Color(0xFF047857)
+                                    val statusTitle = when {
+                                        isPayable -> "Payable • PDF →"
+                                        isRefundable -> "Refundable • PDF →"
+                                        else -> "Tax Nil • PDF →"
+                                    }
+                                    val statusAmt = if (isRefundable) {
+                                        "₹${IndianFormat.format(abs(t.payableOrRefundable))}"
+                                    } else {
+                                        "₹${IndianFormat.format(t.payableOrRefundable)}"
+                                    }
                                     Surface(
-                                        color = Color(0xFFFEF2F2),
+                                        color = statusBg,
                                         shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, Color(0xFFFECACA))
+                                        border = BorderStroke(1.dp, statusBorder)
                                     ) {
                                         Column(
                                             horizontalAlignment = Alignment.End,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                         ) {
-                                            Text("Payable • PDF →", fontSize = 9.5.sp, color = Color(0xFFC00000))
+                                            Text(statusTitle, fontSize = 9.5.sp, color = statusColor)
                                             Text(
-                                                "₹${IndianFormat.format(t.payableOrRefundable)}",
+                                                statusAmt,
                                                 fontSize = 12.5.sp,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = Color(0xFFC00000)
+                                                color = statusColor
                                             )
                                         }
                                     }

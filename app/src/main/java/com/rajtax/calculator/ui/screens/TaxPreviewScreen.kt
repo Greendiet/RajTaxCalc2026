@@ -45,6 +45,7 @@ import com.rajtax.calculator.data.EmployeeProfileBundle
 import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.model.BudgetConfig
 import com.rajtax.calculator.model.TaxComputationResult
+import kotlin.math.abs
 
 @Composable
 fun TaxPreviewScreen(
@@ -59,6 +60,21 @@ fun TaxPreviewScreen(
 ) {
     val fmt = IndianFormat::format
     val slabDescs = config.slabDescriptions(fmt)
+    val isPayable = tax.payableOrRefundable > 0L
+    val isRefundable = tax.payableOrRefundable < 0L
+    val heroGradient = when {
+        isPayable -> listOf(Color(0xFF991B1B), Color(0xFFC00000))
+        isRefundable -> listOf(Color(0xFF065F46), Color(0xFF059669))
+        else -> listOf(Color(0xFF065F46), Color(0xFF0D9488))
+    }
+    val heroBorder = if (isPayable) Color(0xFFFECACA) else Color(0xFFA7F3D0)
+    val statusBadgeText = when {
+        isPayable -> "टैक्स देय (Payable)"
+        isRefundable -> "रिफंड मिलेगा (Refundable)"
+        else -> "पूर्ण जमा (Nil Due)"
+    }
+    val statusRowColor = if (isPayable) Color(0xFFB91C1C) else Color(0xFF047857)
+    val statusRowBg = if (isPayable) Color(0xFFFEF2F2) else Color(0xFFECFDF5)
 
     Column(
         modifier = Modifier
@@ -70,7 +86,7 @@ fun TaxPreviewScreen(
         Card(
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, Color(0xFFFECACA)),
+            border = BorderStroke(1.dp, heroBorder),
             elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -78,27 +94,62 @@ fun TaxPreviewScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(Color(0xFF991B1B), Color(0xFFC00000))
-                            )
-                        )
+                        .background(Brush.horizontalGradient(colors = heroGradient))
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
                     Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = tax.payableLabel,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 12.5.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                color = Color.White.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = statusBadgeText,
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = tax.payableLabel,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.92f),
-                            fontSize = 13.sp
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "₹ ${fmt(tax.payableOrRefundable)}",
+                            text = if (isRefundable) {
+                                "₹ ${fmt(abs(tax.payableOrRefundable))} (Refund)"
+                            } else {
+                                "₹ ${fmt(tax.payableOrRefundable)}"
+                            },
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White,
-                            fontSize = 28.sp
+                            fontSize = 27.sp
                         )
+                        if (isPayable) {
+                            val perMonth3 = (tax.payableOrRefundable + 2L) / 3L
+                            Text(
+                                text = "सुझाव: शेष 3 माह (दिस–फर) में ~₹${fmt(perMonth3)}/माह TDS समायोजित कर सकते हैं",
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(top = 3.dp)
+                            )
+                        } else if (isRefundable) {
+                            Text(
+                                text = "अतिरिक्त ₹${fmt(abs(tax.payableOrRefundable))} टैक्स पहले ही कट चुका है — ITR में रिफंड मिलेगा ✅",
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(top = 3.dp)
+                            )
+                        }
                     }
                 }
 
@@ -240,7 +291,14 @@ fun TaxPreviewScreen(
                 TaxRow("37", "अन्य बिलों से आयकर कटौती (बोनस, एरियर, सरेण्डर आदि)", fmt(tax.row37TdsOtherBills))
                 TaxRow("38", "वेतन बिल के अतिरिक्त आयकर कटौती (अग्रिम कर आदि)", fmt(tax.row38TdsOtherThanSalary))
                 TaxRow("39", "कुल आयकर जमा (Total of 33 to 38)", fmt(tax.row39TotalTaxDeposited), bold = true, color = Color(0xFF0070C0))
-                TaxRow("Pay", tax.payableLabel, fmt(tax.payableOrRefundable), bold = true, color = Color(0xFFC00000))
+                TaxRow(
+                    sn = "Pay",
+                    label = tax.payableLabel,
+                    value = fmt(tax.payableOrRefundable),
+                    bold = true,
+                    color = statusRowColor,
+                    bgOverride = statusRowBg
+                )
             }
         }
 
@@ -277,7 +335,8 @@ private fun TaxRow(
     label: String,
     value: String,
     bold: Boolean = false,
-    color: Color = Color(0xFF002060)
+    color: Color = Color(0xFF002060),
+    bgOverride: Color? = null
 ) {
     Column {
         HorizontalDivider(color = Color(0xFFE2E8F0), thickness = 0.6.dp)
@@ -285,7 +344,7 @@ private fun TaxRow(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(if (bold) Color(0xFFF8FAFF) else Color.White)
+                .background(bgOverride ?: if (bold) Color(0xFFF8FAFF) else Color.White)
                 .padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
             Surface(
