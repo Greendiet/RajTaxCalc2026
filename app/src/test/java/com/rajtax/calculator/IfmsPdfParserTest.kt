@@ -391,7 +391,7 @@ class IfmsPdfParserTest {
             Employee Name : BHAGWAN SINGH RAJPOOT Employee ID : RJBW199908007510
             Designation : Senior Teacher (वरिष्ठ अध्यापक) Pay Scale : L12
             GPF Number : 927264 Account No : 61171489909 PAN : AJMPR0635F
-            Total Allowances: 393,975.00 Total Deductions: 114,264.00 Total Net Amount : 279,711.00
+            Total Allowances: 491,394.00 Total Deductions: 149,545.00 Total Net Amount : 341,849.00
         """.trimIndent()
 
         // Exact coordinates from real IFMS 3.0 PDF where Month/Year is vertically centered 5-15pt below Basic/Net/Gross!
@@ -546,6 +546,9 @@ class IfmsPdfParserTest {
         )
 
         assertEquals(4, res.parsedEntryCount)
+        assertEquals(491394L, res.matchedTotalGross)
+        assertEquals(149545L, res.matchedTotalDeduction)
+        assertEquals(36000L, res.bundle.rows.sumOf { it.incomeTaxTds })
         assertEquals(false, res.hasAnyWarning)
         assertEquals(71100L, res.bundle.rows[0].basicPay) // March
         assertEquals(71100L, res.bundle.rows[3].basicPay) // June
