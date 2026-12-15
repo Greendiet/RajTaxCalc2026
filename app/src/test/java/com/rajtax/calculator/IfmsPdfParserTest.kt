@@ -557,4 +557,110 @@ class IfmsPdfParserTest {
         assertEquals(73200L, res.bundle.rows[8].basicPay) // November
         assertEquals(0L, res.bundle.rows[8].otherAllowance) // Summary ITax 81,000 didn't leak!
     }
+
+    @Test
+    fun parsePositionedPages_detectsSalaryFixationOtherBillsAndRoutesOnYesOrNo() {
+        val rawHeader = """
+            DDO Code : 803916 Office Name : PEEO SIDDIYAS TAN :
+            Employee Name : Raju Jat Pay Scale : L10
+            Total Allowances: 81,464.00 Total Deductions: 9,533.00 Total Net Amount : 71,931.00
+        """.trimIndent()
+
+        val p1 = listOf(
+            PdfWordToken(0, 36.0f, 75.0f, 176.8f, "Pay Month"),
+            PdfWordToken(0, 94.8f, 130.0f, 181.4f, "Bill Type"),
+            PdfWordToken(0, 154.3f, 185.0f, 176.8f, "Bill No."),
+            PdfWordToken(0, 208.8f, 240.0f, 176.8f, "Bill Date"),
+            PdfWordToken(0, 273.5f, 440.0f, 181.4f, "-----------------------Allowances---------------------"),
+            PdfWordToken(0, 470.8f, 495.0f, 176.8f, "Gross"),
+            PdfWordToken(0, 467.8f, 502.0f, 186.0f, "Amount"),
+            PdfWordToken(0, 535.1f, 700.0f, 181.4f, "---------------------Deductions--------------------"),
+            PdfWordToken(0, 724.1f, 745.0f, 176.8f, "Total"),
+            PdfWordToken(0, 715.1f, 758.0f, 186.0f, "Deductions"),
+            PdfWordToken(0, 778.8f, 795.0f, 176.8f, "Net"),
+
+            // Row 1: March Regular Salary
+            PdfWordToken(0, 36.0f, 60.0f, 204.6f, "March"),
+            PdfWordToken(0, 36.0f, 55.0f, 212.8f, "2026"),
+            PdfWordToken(0, 98.5f, 128.0f, 204.8f, "Regular"),
+            PdfWordToken(0, 101.5f, 126.0f, 212.6f, "Salary"),
+            PdfWordToken(0, 149.6f, 190.0f, 204.8f, "508251420*"),
+            PdfWordToken(0, 211.4f, 240.0f, 201.3f, "30/03/26"),
+            PdfWordToken(0, 259.4f, 280.0f, 201.3f, "Basic"),
+            PdfWordToken(0, 317.5f, 349.0f, 202.2f, "34800.00"),
+            PdfWordToken(0, 259.4f, 278.0f, 210.2f, "HRA"),
+            PdfWordToken(0, 321.0f, 349.0f, 211.1f, "3480.00"),
+            PdfWordToken(0, 357.3f, 370.0f, 201.3f, "DA"),
+            PdfWordToken(0, 418.8f, 452.0f, 202.2f, "20,184.00"),
+            PdfWordToken(0, 474.2f, 506.0f, 204.8f, "58,464.00"),
+            PdfWordToken(0, 518.4f, 560.0f, 203.5f, "GPF 2004"),
+            PdfWordToken(0, 578.2f, 610.0f, 204.4f, "3,575.00"),
+            PdfWordToken(0, 518.4f, 534.0f, 212.4f, "SIP"),
+            PdfWordToken(0, 578.2f, 610.0f, 213.3f, "3,000.00"),
+            PdfWordToken(0, 626.2f, 650.0f, 203.5f, "RGHS"),
+            PdfWordToken(0, 696.2f, 718.0f, 203.5f, "658.00"),
+            PdfWordToken(0, 729.0f, 758.0f, 203.5f, "7,233.00"),
+            PdfWordToken(0, 775.2f, 808.0f, 203.8f, "51,231.00"),
+
+            // Row 2: July Fixation Arrear
+            PdfWordToken(0, 36.0f, 55.0f, 238.0f, "July"),
+            PdfWordToken(0, 36.0f, 55.0f, 246.0f, "2026"),
+            PdfWordToken(0, 95.0f, 130.0f, 238.0f, "Fixation"),
+            PdfWordToken(0, 98.0f, 126.0f, 246.0f, "Arrear"),
+            PdfWordToken(0, 149.6f, 190.0f, 238.0f, "510000111"),
+            PdfWordToken(0, 211.4f, 240.0f, 238.0f, "15/07/26"),
+            PdfWordToken(0, 259.4f, 280.0f, 236.0f, "Basic"),
+            PdfWordToken(0, 317.5f, 349.0f, 236.0f, "10000.00"),
+            PdfWordToken(0, 357.3f, 370.0f, 236.0f, "DA"),
+            PdfWordToken(0, 418.8f, 452.0f, 236.0f, "5,000.00"),
+            PdfWordToken(0, 474.2f, 506.0f, 236.0f, "15,000.00"),
+            PdfWordToken(0, 518.4f, 540.0f, 236.0f, "GPF"),
+            PdfWordToken(0, 578.2f, 610.0f, 236.0f, "1,500.00"),
+            PdfWordToken(0, 729.0f, 758.0f, 236.0f, "1,500.00"),
+            PdfWordToken(0, 775.2f, 808.0f, 236.0f, "13,500.00"),
+
+            // Row 3: October Other Bill (Medical Reimbursement)
+            PdfWordToken(0, 36.0f, 65.0f, 270.0f, "October"),
+            PdfWordToken(0, 36.0f, 55.0f, 278.0f, "2026"),
+            PdfWordToken(0, 95.0f, 130.0f, 270.0f, "Medical"),
+            PdfWordToken(0, 149.6f, 190.0f, 270.0f, "512000222"),
+            PdfWordToken(0, 211.4f, 240.0f, 270.0f, "18/10/26"),
+            PdfWordToken(0, 259.4f, 290.0f, 268.0f, "Other"),
+            PdfWordToken(0, 317.5f, 349.0f, 268.0f, "8000.00"),
+            PdfWordToken(0, 474.2f, 506.0f, 268.0f, "8,000.00"),
+            PdfWordToken(0, 518.4f, 540.0f, 268.0f, "ITax"),
+            PdfWordToken(0, 578.2f, 610.0f, 268.0f, "800.00"),
+            PdfWordToken(0, 729.0f, 758.0f, 268.0f, "800.00"),
+            PdfWordToken(0, 775.2f, 808.0f, 268.0f, "7,200.00")
+        )
+
+        val res = IfmsGa55aPdfParser.parsePositionedPages(
+            tokensByPage = listOf(p1),
+            pageWidths = listOf(841.9f),
+            rawText = rawHeader
+        )
+
+        assertEquals(2, res.extraOtherBills.size)
+        assertEquals(18, res.extraOtherBills[0].targetRowIndex)
+        assertEquals(19, res.extraOtherBills[1].targetRowIndex)
+        assertEquals(81464L, res.matchedTotalGross)
+        assertEquals(15000L, res.bundle.rows[18].grossSalary)
+        assertEquals(8000L, res.bundle.rows[19].grossSalary)
+        assertEquals(false, res.hasAnyWarning)
+
+        // When user taps No (exclude from Other rows)
+        val excluded = res.withExtraOtherBills(false)
+        assertEquals(0L, excluded.bundle.rows[18].grossSalary)
+        assertEquals(0L, excluded.bundle.rows[19].grossSalary)
+        assertEquals(58464L, excluded.matchedTotalGross)
+        assertEquals(7233L, excluded.matchedTotalDeduction)
+        assertEquals(false, excluded.hasAnyWarning)
+
+        // When user toggles back to Yes (put in Other 1 / Other 2)
+        val reIncluded = excluded.withExtraOtherBills(true)
+        assertEquals(15000L, reIncluded.bundle.rows[18].grossSalary)
+        assertEquals(8000L, reIncluded.bundle.rows[19].grossSalary)
+        assertEquals(81464L, reIncluded.matchedTotalGross)
+        assertEquals(false, reIncluded.hasAnyWarning)
+    }
 }

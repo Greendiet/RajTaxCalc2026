@@ -77,6 +77,7 @@ import com.rajtax.calculator.ui.TaxCalculatorViewModel
 import com.rajtax.calculator.ui.screens.AutoFillDiffConfirmDialog
 import com.rajtax.calculator.ui.screens.AutoFillDiffNote
 import com.rajtax.calculator.ui.screens.EmployeeListScreen
+import com.rajtax.calculator.ui.screens.ExtraPaymentsToOtherDialog
 import com.rajtax.calculator.ui.screens.Ga55aScreen
 import com.rajtax.calculator.ui.screens.IfmsImportPreviewDialog
 import com.rajtax.calculator.ui.screens.IncomeDeductionScreen
@@ -124,6 +125,7 @@ class MainActivity : ComponentActivity() {
                 var isParsingPdf by remember { mutableStateOf(false) }
                 var importAsNewEmployee by remember { mutableStateOf(true) }
                 var pendingIfmsImport by remember { mutableStateOf<IfmsImportResult?>(null) }
+                var pendingExtraBillChoice by remember { mutableStateOf<IfmsImportResult?>(null) }
                 var pendingAutoFillDiff by remember { mutableStateOf<Pair<MasterData, AutoFillDiffNote>?>(null) }
                 var showControllerAuthDialog by remember { mutableStateOf(false) }
                 var showControllerDialog by remember { mutableStateOf(false) }
@@ -165,7 +167,11 @@ class MainActivity : ComponentActivity() {
                             }
                             isParsingPdf = false
                             parsed.onSuccess { res ->
-                                pendingIfmsImport = res
+                                if (res.extraOtherBills.isNotEmpty()) {
+                                    pendingExtraBillChoice = res
+                                } else {
+                                    pendingIfmsImport = res
+                                }
                             }.onFailure { err ->
                                 Toast.makeText(
                                     context,
@@ -648,6 +654,19 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         confirmButton = {}
+                    )
+                }
+
+                pendingExtraBillChoice?.let { extraRes ->
+                    ExtraPaymentsToOtherDialog(
+                        result = extraRes,
+                        onChoice = { includeInOther ->
+                            pendingIfmsImport = extraRes.withExtraOtherBills(includeInOther)
+                            pendingExtraBillChoice = null
+                        },
+                        onDismiss = {
+                            pendingExtraBillChoice = null
+                        }
                     )
                 }
 
