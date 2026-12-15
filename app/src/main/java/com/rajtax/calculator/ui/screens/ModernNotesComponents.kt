@@ -22,14 +22,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,6 +60,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.importpdf.IfmsImportResult
+import com.rajtax.calculator.model.BudgetConfig
 import com.rajtax.calculator.model.Ga55aRow
 
 data class StructuredNoteData(
@@ -148,21 +149,21 @@ fun buildAutoFillDiff(
 
 fun IfmsImportResult.toStructuredNote(): StructuredNoteData {
     val fmt = IndianFormat::format
-    val gMatch = pdfSummaryGross == null || pdfSummaryGross == matchedTotalGross
-    val dMatch = pdfSummaryDeduction == null || pdfSummaryDeduction == matchedTotalDeduction
+    val gSum = effectivePdfSummaryGross
+    val dSum = effectivePdfSummaryDeduction
     val allWarnings = mutableListOf<String>()
-    if (!gMatch && pdfSummaryGross != null) {
-        allWarnings.add("कुल Gross अंतर: PDF ₹${fmt(pdfSummaryGross)} ≠ पढ़ा गया ₹${fmt(matchedTotalGross)}")
+    if (projectedMonthsCount == 0 && gSum != null && gSum != matchedTotalGross) {
+        allWarnings.add("कुल Gross अंतर: PDF ₹${fmt(gSum)} ≠ पढ़ा गया ₹${fmt(matchedTotalGross)}")
     }
-    if (!dMatch && pdfSummaryDeduction != null) {
-        allWarnings.add("कुल Deduction अंतर: PDF ₹${fmt(pdfSummaryDeduction)} ≠ पढ़ा गया ₹${fmt(matchedTotalDeduction)}")
+    if (projectedMonthsCount == 0 && dSum != null && dSum != matchedTotalDeduction) {
+        allWarnings.add("कुल Deduction अंतर: PDF ₹${fmt(dSum)} ≠ पढ़ा गया ₹${fmt(matchedTotalDeduction)}")
     }
     allWarnings.addAll(rowWarnings)
 
-    val headline = if (allWarnings.isEmpty()) {
-        "IFMS PDF के कुल टोटल से 100% सटीक मिलान हुआ ($parsedEntryCount बिल)"
-    } else {
-        "PDF डेटा पढ़ा गया ($parsedEntryCount बिल) — कृपया चेतावनी वाले बिंदु जाँचें"
+    val headline = when {
+        allWarnings.isNotEmpty() -> "PDF डेटा पढ़ा गया ($parsedEntryCount बिल) — कृपया चेतावनी वाले बिंदु जाँचें"
+        projectedMonthsCount > 0 -> "PDF के $parsedEntryCount बिल 100% मैच हुए + $projectedMonthsCount आगे के माह सिस्टम से तैयार ✅"
+        else -> "IFMS PDF के कुल टोटल से 100% सटीक मिलान हुआ ($parsedEntryCount बिल)"
     }
 
     return StructuredNoteData(
@@ -179,15 +180,215 @@ fun IfmsImportResult.toStructuredNote(): StructuredNoteData {
     )
 }
 
+@Composable
+fun ExtraPaymentsToOtherDialog(
+    result: IfmsImportResult,
+    onChoice: (includeInOtherRow: Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val fmt = IndianFormat::format
+    val bills = result.extraOtherBills
+    val totalGross = bills.sumOf { it.grossAmount }
+    val totalDed = bills.sumOf { it.deductionAmount }
+    val totalNet = bills.sumOf { it.netAmount }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+        ) {
+            Column {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(Color(0xFF1E3A8A), Color(0xFF0F766E))
+                            )
+                        )
+                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = Color.White.copy(alpha = 0.22f),
+                            shape = CircleShape,
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Label,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "अतिरिक्त भुगतान मिला (Arrear / Other)",
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.5.sp
+                            )
+                            Text(
+                                text = "नियमित वेतन से हटकर ${bills.size} विशेष भुगतान PDF में मिले",
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontSize = 11.5.sp
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 390.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        NoteMetricPill("अतिरिक्त Gross", "₹${fmt(totalGross)}", Color(0xFFECFDF5), Color(0xFF047857), Modifier.weight(1f))
+                        NoteMetricPill("Deduction", "₹${fmt(totalDed)}", Color(0xFFEFF6FF), Color(0xFF1D4ED8), Modifier.weight(1f))
+                        NoteMetricPill("Net Pay", "₹${fmt(totalNet)}", Color(0xFFFEF2F2), Color(0xFFC00000), Modifier.weight(1f))
+                    }
+
+                    bills.forEach { b ->
+                        val rowTitle = if (b.targetRowIndex == 18) "Other 1" else "Other 2"
+                        Surface(
+                            color = Color(0xFFF8FAFF),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(11.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${b.monthDisplay} • ${b.billTypeLabel}",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.5.sp,
+                                        color = Color(0xFF0F2D6B)
+                                    )
+                                    Surface(
+                                        color = Color(0xFFDBEAFE),
+                                        shape = RoundedCornerShape(20.dp)
+                                    ) {
+                                        Text(
+                                            text = "→ $rowTitle",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF1E40AF),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Gross: ₹${fmt(b.grossAmount)}   |   Ded: ₹${fmt(b.deductionAmount)}   |   Net: ₹${fmt(b.netAmount)}",
+                                    fontSize = 11.5.sp,
+                                    color = Color(0xFF334155),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (b.rowContribution.billInfo.isNotBlank()) {
+                                    Text(
+                                        text = "Bill: ${b.rowContribution.billInfo}",
+                                        fontSize = 10.5.sp,
+                                        color = Color(0xFF64748B)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = Color(0xFFFFFBEB),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, Color(0xFFFCD34D)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                text = "क्या इस राशि को GA55A की 'Other (Other 1 / Other 2)' रो में डाल दें?",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp,
+                                color = Color(0xFF92400E)
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "Salary Arrear, Fixation Arrear या अन्य भुगतान के लिए 'हाँ' चुनने पर यह Other रो में जुड़ेगा; 'नहीं' चुनने पर इसे छोड़ दिया जाएगा।",
+                                fontSize = 11.sp,
+                                color = Color(0xFF475569)
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { onChoice(false) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(46.dp)
+                    ) {
+                        Text("नहीं, छोड़ दें (No)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                    Button(
+                        onClick = { onChoice(true) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F2D6B)),
+                        modifier = Modifier.weight(1.25f).height(46.dp)
+                    ) {
+                        Text("हाँ, Other में डालें (Yes)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun IfmsImportPreviewDialog(
     result: IfmsImportResult,
-    onConfirm: () -> Unit,
+    budgetConfig: BudgetConfig = BudgetConfig.default(),
+    onConfirm: (IfmsImportResult) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val note = remember(result) { result.toStructuredNote() }
-    val m = result.bundle.master
+    val missingMonths = remember(result) { result.missingRegularMonthLabels() }
+    var includeExtraBills by remember(result) { mutableStateOf(result.includeExtraOtherBills) }
+    var includeFutureMonths by remember(result) { mutableStateOf(missingMonths.isNotEmpty()) }
+    val effectiveResult = remember(result, includeExtraBills, includeFutureMonths, budgetConfig) {
+        val withExtra = if (result.extraOtherBills.isNotEmpty()) {
+            result.withExtraOtherBills(includeExtraBills)
+        } else {
+            result
+        }
+        if (includeFutureMonths && missingMonths.isNotEmpty()) {
+            withExtra.withProjectedMissingMonths(budgetConfig)
+        } else {
+            withExtra
+        }
+    }
+    val note = remember(effectiveResult) { effectiveResult.toStructuredNote() }
+    val m = effectiveResult.bundle.master
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -267,6 +468,128 @@ fun IfmsImportPreviewDialog(
                     }
 
                     StructuredNoteSections(note)
+
+                    if (result.extraOtherBills.isNotEmpty()) {
+                        Surface(
+                            color = Color(0xFFF0FDF4),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.2.dp, Color(0xFF86EFAC)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "अतिरिक्त भुगतान (${result.extraOtherBills.size}) → Other 1 / Other 2",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.5.sp,
+                                    color = Color(0xFF065F46)
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Surface(
+                                        color = if (includeExtraBills) Color(0xFF065F46) else Color.White,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, if (includeExtraBills) Color(0xFF065F46) else Color(0xFFCBD5E1)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { includeExtraBills = true }
+                                    ) {
+                                        Text(
+                                            text = "हाँ, Other में डालें",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (includeExtraBills) Color.White else Color(0xFF334155),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        color = if (!includeExtraBills) Color(0xFF065F46) else Color.White,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, if (!includeExtraBills) Color(0xFF065F46) else Color(0xFFCBD5E1)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { includeExtraBills = false }
+                                    ) {
+                                        Text(
+                                            text = "नहीं, छोड़ दें",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (!includeExtraBills) Color.White else Color(0xFF334155),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (missingMonths.isNotEmpty()) {
+                        Surface(
+                            color = Color(0xFFEFF6FF),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.2.dp, Color(0xFF93C5FD)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "आगे के खाली महीने मिले (${missingMonths.joinToString(", ")})",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.5.sp,
+                                    color = Color(0xFF0F2D6B)
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "क्या इन बाकी महीनों की सैलरी मेरे सिस्टम (Master नियमों) के हिसाब से आगे की बना दूँ?",
+                                    fontSize = 11.5.sp,
+                                    color = Color(0xFF334155)
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Surface(
+                                        color = if (includeFutureMonths) Color(0xFF0F2D6B) else Color.White,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, if (includeFutureMonths) Color(0xFF0F2D6B) else Color(0xFFCBD5E1)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { includeFutureMonths = true }
+                                    ) {
+                                        Text(
+                                            text = "हाँ, आगे के महीने बना दें",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (includeFutureMonths) Color.White else Color(0xFF334155),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        color = if (!includeFutureMonths) Color(0xFF0F2D6B) else Color.White,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, if (!includeFutureMonths) Color(0xFF0F2D6B) else Color(0xFFCBD5E1)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { includeFutureMonths = false }
+                                    ) {
+                                        Text(
+                                            text = "नहीं, केवल PDF रखें",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (!includeFutureMonths) Color.White else Color(0xFF334155),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Row(
@@ -283,7 +606,7 @@ fun IfmsImportPreviewDialog(
                         Text("रद्द करें")
                     }
                     Button(
-                        onClick = onConfirm,
+                        onClick = { onConfirm(effectiveResult) },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F2D6B)),
                         modifier = Modifier.weight(1.4f).height(46.dp)
@@ -344,7 +667,7 @@ fun AutoFillDiffConfirmDialog(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.CompareArrows,
+                                    imageVector = Icons.AutoMirrored.Filled.CompareArrows,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(22.dp)
@@ -705,7 +1028,7 @@ private fun StructuredNoteSections(note: StructuredNoteData) {
     if (note.customItems.isNotEmpty()) {
         NoteCategoryCard(
             title = "Other Deduction में जोड़ी गई कटौतियाँ",
-            icon = Icons.Default.Label,
+            icon = Icons.AutoMirrored.Filled.Label,
             bg = Color(0xFFF5F3FF),
             border = Color(0xFFDDD6FE),
             accent = Color(0xFF6D28D9),

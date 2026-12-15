@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import com.rajtax.calculator.data.EmployeeProfileBundle
 import com.rajtax.calculator.engine.IndianFormat
+import com.rajtax.calculator.engine.TaxCalculationEngine
+import com.rajtax.calculator.model.BudgetConfig
 import com.rajtax.calculator.model.Ga55aHeadings
 import com.rajtax.calculator.model.Ga55aRow
 import com.rajtax.calculator.model.IncomeDeductionInputs
@@ -15,6 +17,17 @@ import com.tom_roush.pdfbox.text.TextPosition
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+
+data class ExtraIfmsBill(
+    val monthDisplay: String,
+    val billTypeLabel: String,
+    val targetRowIndex: Int, // 18 (Other 1) or 19 (Other 2)
+    val rowContribution: Ga55aRow
+) {
+    val grossAmount: Long get() = rowContribution.grossSalary
+    val deductionAmount: Long get() = rowContribution.totalDeduction
+    val netAmount: Long get() = rowContribution.netPayment
+}
 
 data class IfmsImportResult(
     val bundle: EmployeeProfileBundle,
@@ -28,12 +41,123 @@ data class IfmsImportResult(
     val rowWarnings: List<String> = emptyList(),
     val infoNotes: List<String> = emptyList(),
     val missingMasterFields: List<String> = emptyList(),
-    val customDeductionNotes: List<String> = emptyList()
+    val customDeductionNotes: List<String> = emptyList(),
+    val projectedMonthsCount: Int = 0,
+    val extraOtherBills: List<ExtraIfmsBill> = emptyList(),
+    val includeExtraOtherBills: Boolean = true
 ) {
+    val effectivePdfSummaryGross: Long?
+        get() = pdfSummaryGross?.let { sum ->
+            if (!includeExtraOtherBills && extraOtherBills.isNotEmpty()) {
+                (sum - extraOtherBills.sumOf { it.grossAmount }).coerceAtLeast(0L)
+            } else {
+                sum
+            }
+        }
+
+    val effectivePdfSummaryDeduction: Long?
+        get() = pdfSummaryDeduction?.let { sum ->
+            if (!includeExtraOtherBills && extraOtherBills.isNotEmpty()) {
+                (sum - extraOtherBills.sumOf { it.deductionAmount }).coerceAtLeast(0L)
+            } else {
+                sum
+            }
+        }
+
     val hasAnyWarning: Boolean
         get() = rowWarnings.isNotEmpty() ||
-            (pdfSummaryGross != null && pdfSummaryGross != matchedTotalGross) ||
-            (pdfSummaryDeduction != null && pdfSummaryDeduction != matchedTotalDeduction)
+            (projectedMonthsCount == 0 && (
+                (effectivePdfSummaryGross != null && effectivePdfSummaryGross != matchedTotalGross) ||
+                    (effectivePdfSummaryDeduction != null && effectivePdfSummaryDeduction != matchedTotalDeduction)
+                ))
+
+    fun withExtraOtherBills(include: Boolean): IfmsImportResult {
+        if (extraOtherBills.isEmpty()) return this
+
+        val clearedMap = bundle.rows.associateBy { it.rowIndex }.toMutableMap()
+        clearedMap[18] = Ga55aRow(rowIndex = 18, monthNum = null, label = "Other 1", isSpecialRow = true)
+        clearedMap[19] = Ga55aRow(rowIndex = 19, monthNum = null, label = "Other 2", isSpecialRow = true)
+
+        val extraNotes = mutableListOf<String>()
+        if (include) {
+            extraOtherBills.forEach { bill ->
+                val target = clearedMap[bill.targetRowIndex]
+                if (target != null) {
+                    clearedMap[bill.targetRowIndex] = IfmsGa55aPdfParser.addRowValues(target, bill.rowContribution)
+                    val targetTitle = target.label.replace("\n", " ")
+                    extraNotes.add("${bill.monthDisplay} (${bill.billTypeLabel}) → '$targetTitle' रो में जोड़ा गया (₹${IndianFormat.format(bill.grossAmount)})")
+                }
+            }
+        } else {
+            val labels = extraOtherBills.joinToString(", ") { "${it.monthDisplay} (${it.billTypeLabel})" }
+            extraNotes.add("वेतन से हटकर अतिरिक्त भुगतान ($labels) आपकी सहमति से नहीं जोड़ा गया।")
+        }
+
+        val updatedRows = (0..19).map { clearedMap[it]!! }
+        val filteredInfo = infoNotes.filterNot {
+            it.contains("→ 'Other ") || it.contains("अतिरिक्त भुगतान")
+        } + extraNotes
+
+        return copy(
+            bundle = bundle.copy(rows = updatedRows),
+            matchedTotalGross = updatedRows.sumOf { it.grossSalary },
+            matchedTotalDeduction = updatedRows.sumOf { it.totalDeduction },
+            matchedTotalNet = updatedRows.sumOf { it.netPayment },
+            infoNotes = filteredInfo,
+            includeExtraOtherBills = include
+        )
+    }
+
+    fun missingRegularMonthLabels(): List<String> {
+        return bundle.rows
+            .filter { !it.isSpecialRow && it.grossSalary == 0L && it.totalDeduction == 0L }
+            .map { it.label }
+    }
+
+    fun withProjectedMissingMonths(config: BudgetConfig = BudgetConfig.default()): IfmsImportResult {
+        val missingIndices = bundle.rows
+            .filter { !it.isSpecialRow && it.grossSalary == 0L && it.totalDeduction == 0L }
+            .map { it.rowIndex }
+            .toSet()
+        if (missingIndices.isEmpty()) return this
+
+        val drawnRegular = bundle.rows.filter { !it.isSpecialRow && (it.grossSalary > 0L || it.totalDeduction > 0L) }
+        val lastDrawnRegularGpf = drawnRegular.lastOrNull()?.gpf ?: 0L
+        val decMissing = 9 in missingIndices
+        val projMaster = bundle.master.copy(
+            hitkariNidhi = if (decMissing) true else bundle.master.hitkariNidhi
+        )
+        val systemRows = TaxCalculationEngine.generateGa55aRows(projMaster, emptyList(), config)
+        val systemByIdx = systemRows.associateBy { it.rowIndex }
+
+        val updatedRows = bundle.rows.map { row ->
+            if (row.rowIndex in missingIndices) {
+                val sys = systemByIdx[row.rowIndex] ?: row
+                val projectedGpf = when {
+                    lastDrawnRegularGpf > 0L -> maxOf(lastDrawnRegularGpf, sys.gpf)
+                    drawnRegular.isNotEmpty() -> 0L
+                    else -> sys.gpf
+                }
+                sys.copy(gpf = projectedGpf, billInfo = "")
+            } else {
+                row
+            }
+        }
+        val missingLabels = bundle.rows.filter { it.rowIndex in missingIndices }.map { it.label }
+        val updatedBundle = bundle.copy(master = projMaster, rows = updatedRows)
+        val newGross = updatedRows.sumOf { it.grossSalary }
+        val newDed = updatedRows.sumOf { it.totalDeduction }
+        val newNet = updatedRows.sumOf { it.netPayment }
+
+        return copy(
+            bundle = updatedBundle,
+            matchedTotalGross = newGross,
+            matchedTotalDeduction = newDed,
+            matchedTotalNet = newNet,
+            projectedMonthsCount = missingIndices.size,
+            infoNotes = infoNotes + "बाकी ${missingIndices.size} खाली माह (${missingLabels.joinToString(", ")}) सिस्टम के अनुसार ऑटो-बनाए गए हैं।"
+        )
+    }
 
     fun buildSummaryBannerText(): String {
         val sb = StringBuilder()
@@ -335,9 +459,10 @@ object IfmsGa55aPdfParser {
                 !tokens.any { t -> abs(t.y - it.y) < 3f && t.text.equals("Total", ignoreCase = true) && t.xStart < it.xStart }
         }
         val hdrY = headerCandidate?.y
+        val stopY = findTableStopY(tokens, hdrY?.plus(12f) ?: 0f)
 
-        // Anchor directly to actual data tokens in the table so labels like Basic, HRA, GPF 2004, SIP are NEVER clipped!
-        val bodyTokens = if (hdrY != null) tokens.filter { it.y > hdrY + 12f } else tokens
+        // Anchor directly to actual table body tokens (excluding summary totals at bottom of 1-page PDFs)
+        val bodyTokens = tokens.filter { it.y > (hdrY?.plus(12f) ?: 0f) && it.y < stopY }
         val dateRegex = Regex("""^\d{2}/\d{2}/\d{2,4}$""")
         val dateTokens = bodyTokens.filter { dateRegex.matches(it.text.trim()) && it.xStart < pageW * 0.36f }
         val maxDateEndX = dateTokens.maxOfOrNull { it.xEnd }
@@ -346,6 +471,11 @@ object IfmsGa55aPdfParser {
         val basicTokens = bodyTokens.filter {
             (it.text.equals("Basic", ignoreCase = true) || it.text.equals("HRA", ignoreCase = true)) &&
                 it.xStart in (pageW * 0.22f)..(pageW * 0.45f)
+        }.ifEmpty {
+            bodyTokens.filter {
+                (it.text.equals("Bonus", ignoreCase = true) || it.text.equals("DA", ignoreCase = true)) &&
+                    it.xStart in (pageW * 0.22f)..(pageW * 0.36f)
+            }
         }
         val minAllowLabelX = basicTokens.minOfOrNull { it.xStart }
 
@@ -353,6 +483,11 @@ object IfmsGa55aPdfParser {
             (it.text.startsWith("GPF", ignoreCase = true) ||
                 it.text.equals("SIP", ignoreCase = true) ||
                 it.text.equals("SI", ignoreCase = true) ||
+                it.text.equals("SIL", ignoreCase = true) ||
+                it.text.equals("ITax", ignoreCase = true) ||
+                it.text.equals("RGHS", ignoreCase = true) ||
+                it.text.equals("LIC", ignoreCase = true) ||
+                it.text.equals("GIS", ignoreCase = true) ||
                 it.text.equals("NPS", ignoreCase = true)) &&
                 it.xStart in (pageW * 0.50f)..(pageW * 0.78f)
         }
@@ -382,7 +517,17 @@ object IfmsGa55aPdfParser {
                 minBillTypeX?.minus(6f) ?: Float.MAX_VALUE,
                 (billTypeHdr ?: (pageW * 0.105f)) - 15f
             )
-            val resolvedBillNoX = (billNoHdr ?: (pageW * 0.165f)) - 14f
+            val resolvedBillNoX = run {
+                val billNoTokens = bodyTokens.filter {
+                    Regex("""^\d{6,11}\*?$""").matches(it.text.trim()) &&
+                        it.xStart in (pageW * 0.145f)..(pageW * 0.245f)
+                }
+                val minBillNoX = billNoTokens.minOfOrNull { it.xStart }
+                when {
+                    minBillNoX != null -> minBillNoX - 4f
+                    else -> (billNoHdr ?: (pageW * 0.165f)) - 14f
+                }
+            }
             val resolvedBillDateX = minOf(
                 minDateStartX?.minus(4f) ?: Float.MAX_VALUE,
                 (billDateHdr ?: (pageW * 0.240f)) - 14f
@@ -401,13 +546,50 @@ object IfmsGa55aPdfParser {
                 grossAmountHdr?.xEnd ?: 0f
             ).let { if (it == 0f) grossStart + 36f else it }
 
-            val resolvedGrossX = grossStart - 18f
+            val grossAmtTokens = bodyTokens.filter {
+                Regex("""^-?[\d,]+\.\d{2}$""").matches(it.text.trim()) &&
+                    it.xEnd >= (grossStart - 4f) &&
+                    it.xEnd <= (grossEnd + 24f) &&
+                    it.xCenter > (grossStart - 15f)
+            }
+            val minGrossAmtX = grossAmtTokens.minOfOrNull { it.xStart }
+            val resolvedGrossX = if (minGrossAmtX != null) {
+                minOf(grossStart - 3f, minGrossAmtX - 4f)
+            } else {
+                grossStart - 12f
+            }
+
             val resolvedDeductionsX = when {
                 minDedLabelX != null -> minDedLabelX - 4f
                 else -> maxOf(grossEnd + 4f, (dedHdr?.xStart ?: (pageW * 0.615f)) - 10f)
             }
-            val resolvedTotalDedX = (totalDedHdr?.xStart ?: (pageW * 0.855f)) - 18f
-            val resolvedNetX = (netHdr?.xStart ?: (pageW * 0.915f)) - 18f
+            val resolvedNetX = run {
+                val netAmtTokens = bodyTokens.filter {
+                    Regex("""^-?[\d,]+\.\d{2}$""").matches(it.text.trim()) &&
+                        it.xEnd >= ((netHdr?.xStart ?: (pageW * 0.915f)) - 4f)
+                }
+                val minNetAmtX = netAmtTokens.minOfOrNull { it.xStart }
+                if (minNetAmtX != null) {
+                    minOf(minNetAmtX - 4f, (netHdr?.xStart ?: (pageW * 0.915f)) - 6f)
+                } else {
+                    (netHdr?.xStart ?: (pageW * 0.915f)) - 10f
+                }
+            }
+            val resolvedTotalDedX = run {
+                val tdRefX = totalDedHdr?.xStart ?: (pageW * 0.858f)
+                val tdAmtTokens = bodyTokens.filter {
+                    Regex("""^-?[\d,]+\.\d{2}$""").matches(it.text.trim()) &&
+                        it.xEnd >= (tdRefX - 4f) &&
+                        it.xEnd < (resolvedNetX - 2f) &&
+                        it.xStart > (pageW * 0.840f)
+                }
+                val minTdAmtX = tdAmtTokens.minOfOrNull { it.xStart }
+                if (minTdAmtX != null) {
+                    minOf(minTdAmtX - 4f, tdRefX - 4f)
+                } else {
+                    tdRefX - 5f
+                }
+            }
 
             return ColumnBounds(
                 billTypeX = resolvedBillTypeX,
@@ -433,28 +615,56 @@ object IfmsGa55aPdfParser {
         )
     }
 
+    private fun findHeaderEndY(tokens: List<PdfWordToken>): Float {
+        val colHdrEnd = tokens
+            .filter {
+                (it.text.equals("Pay", ignoreCase = true) ||
+                    it.text.contains("--Allowances", ignoreCase = true) ||
+                    it.text.equals("Gross", ignoreCase = true)) && it.y < 230f
+            }
+            .maxOfOrNull { it.y + 3f }
+        if (colHdrEnd != null) return colHdrEnd
+
+        return tokens
+            .filter {
+                it.y < 85f && (
+                    it.text.contains("Financial", ignoreCase = true) ||
+                        it.text.contains("Page", ignoreCase = true) ||
+                        it.text.contains("GA55", ignoreCase = true) ||
+                        Regex("""^20\d{2}-20\d{2}$""").matches(it.text.trim())
+                    )
+            }
+            .maxOfOrNull { it.y + 5f } ?: 0f
+    }
+
+    private fun findTableStopY(tokens: List<PdfWordToken>, afterY: Float): Float {
+        val stopTok = tokens
+            .filter { it.y > afterY }
+            .sortedBy { it.y }
+            .firstOrNull { tok ->
+                tok.text.startsWith("Total Allowances", ignoreCase = true) ||
+                    (tok.text.startsWith("Total Deductions", ignoreCase = true) && tok.xStart < 450f) ||
+                    (tok.text.startsWith("Allowances", ignoreCase = true) &&
+                        tokens.any { t ->
+                            abs(t.y - tok.y) < 3f &&
+                                t.text.equals("Total", ignoreCase = true) &&
+                                t.xStart < tok.xStart &&
+                                t.xStart < 250f
+                        }) ||
+                    tok.text.startsWith("Note:", ignoreCase = true) ||
+                    tok.text.startsWith("https://ifms", ignoreCase = true)
+            }
+        return stopTok?.y ?: Float.MAX_VALUE
+    }
+
     private fun extractEntriesFromPageTokens(
         tokens: List<PdfWordToken>,
         bounds: ColumnBounds
     ): List<ParsedIfmsEntry> {
         if (tokens.isEmpty()) return emptyList()
 
-        val stopToken = tokens.firstOrNull {
-            it.text.equals("Allowances", ignoreCase = true) &&
-                tokens.any { t -> abs(t.y - it.y) < 3f && t.text.equals("Total", ignoreCase = true) && t.xStart < it.xStart }
-        } ?: tokens.firstOrNull {
-            it.text.startsWith("Note:", ignoreCase = true) ||
-                it.text.startsWith("https://ifms", ignoreCase = true)
-        }
-        val stopY = stopToken?.y ?: Float.MAX_VALUE
-
-        val headerEndY = tokens
-            .filter {
-                (it.text.equals("Pay", ignoreCase = true) ||
-                    it.text.contains("--Allowances", ignoreCase = true) ||
-                    it.text.equals("Gross", ignoreCase = true)) && it.y < 230f
-            }
-            .maxOfOrNull { it.y + 7f } ?: 0f
+        val headerEndY = findHeaderEndY(tokens)
+        val stopY = findTableStopY(tokens, headerEndY)
 
         val monthStarts = tokens
             .filter {
@@ -467,15 +677,76 @@ object IfmsGa55aPdfParser {
 
         if (monthStarts.isEmpty()) return emptyList()
 
+        val amtRegex = Regex("""^-?[\d,]+\.\d{2}$""")
+        val allGrossTokens = tokens
+            .filter {
+                it.y > headerEndY &&
+                    it.y < stopY &&
+                    it.xStart >= bounds.grossX &&
+                    it.xStart < bounds.deductionsX &&
+                    amtRegex.matches(it.text.trim())
+            }
+            .sortedBy { it.y }
+        val allNetTokens = tokens
+            .filter {
+                it.y > headerEndY &&
+                    it.y < stopY &&
+                    it.xStart >= bounds.netX &&
+                    amtRegex.matches(it.text.trim())
+            }
+            .sortedBy { it.y }
+
+        // In IFMS GA55A PDFs, Month/Year is vertically centered inside tall multi-line rows while
+        // Basic/DA/Gross/ITax/GPF/TotalDed/Net sit at the top line of each row. Anchor topY using
+        // min(monthY, grossY, netY) so top-line entries are NEVER stolen by the row above.
+        val rowTops = FloatArray(monthStarts.size)
+        for (i in monthStarts.indices) {
+            val mY = monthStarts[i].y
+            val prevMonthY = if (i > 0) monthStarts[i - 1].y else headerEndY
+
+            val rowGrossY = if (allGrossTokens.size == monthStarts.size) {
+                allGrossTokens[i].y
+            } else {
+                allGrossTokens.lastOrNull { it.y > prevMonthY + 6f && it.y <= mY + 6f }?.y
+            }
+            val rowNetY = if (allNetTokens.size == monthStarts.size) {
+                allNetTokens[i].y
+            } else {
+                allNetTokens.lastOrNull { it.y > prevMonthY + 6f && it.y <= mY + 6f }?.y
+            }
+
+            val anchorTop = minOf(mY, rowGrossY ?: mY, rowNetY ?: mY)
+            var topY = anchorTop - 4.5f
+
+            if (i == 0) {
+                topY = maxOf(headerEndY, topY)
+            } else {
+                val minFloor = prevMonthY + 2f
+                topY = maxOf(topY, minFloor)
+
+                val gapTokens = tokens
+                    .filter { it.y >= minFloor && it.y <= anchorTop + 0.5f && it.xStart >= bounds.billTypeX }
+                    .sortedBy { it.y }
+                val prevBeforeTop = gapTokens.lastOrNull { it.y < anchorTop - 3.5f }
+                if (prevBeforeTop != null && prevBeforeTop.y >= topY) {
+                    val firstCur = gapTokens.firstOrNull { it.y >= anchorTop - 3.5f }
+                    if (firstCur != null) {
+                        topY = (prevBeforeTop.y + firstCur.y) / 2f
+                    }
+                }
+            }
+            rowTops[i] = topY
+        }
+
         val result = mutableListOf<ParsedIfmsEntry>()
         for (i in monthStarts.indices) {
             val mTok = monthStarts[i]
             val monthNum = MONTH_MAP[mTok.text.lowercase()] ?: continue
-            val rowTopY = mTok.y - 4f
+            val rowTopY = rowTops[i]
             val rowBotY = if (i + 1 < monthStarts.size) {
-                monthStarts[i + 1].y - 4f
+                rowTops[i + 1]
             } else {
-                stopY - 2f
+                stopY - 1f
             }
 
             val rowTokens = tokens.filter { it.y >= rowTopY && it.y < rowBotY }
@@ -503,6 +774,7 @@ object IfmsGa55aPdfParser {
                     monthDisplay = monthStr.ifBlank { MONTH_LABELS[monthNum] ?: "" },
                     isRegular = isRegular,
                     billKind = billKind,
+                    rawBillType = billTypeStr.trim(),
                     billInfo = billInfo,
                     allowances = allowancePairs,
                     deductions = deductionPairs,
@@ -517,7 +789,7 @@ object IfmsGa55aPdfParser {
 
     private fun parseSingleAmount(tokens: List<PdfWordToken>): Long? {
         val amtRegex = Regex("""-?[\d,]+\.\d{2}""")
-        val found = tokens.firstOrNull { amtRegex.matches(it.text.trim()) } ?: return null
+        val found = tokens.lastOrNull { amtRegex.matches(it.text.trim()) } ?: return null
         return found.text.replace(",", "").toDoubleOrNull()?.roundToLong()
     }
 
@@ -545,8 +817,8 @@ object IfmsGa55aPdfParser {
         val amtXPositions = tokens.filter { amtRegex.matches(it.text.trim()) }.map { it.xEnd }.sorted()
         val splitX = if (amtXPositions.size >= 2 && (amtXPositions.last() - amtXPositions.first()) > 70f) {
             // Right after the leftmost amount cluster
-            val leftClusterMax = amtXPositions.first() + 8f
-            val rightMinLabel = tokens.filter { !amtRegex.matches(it.text.trim()) && it.xStart > leftClusterMax - 4f }
+            val leftClusterMax = amtXPositions.filter { it <= amtXPositions.first() + 12f }.max()
+            val rightMinLabel = tokens.filter { !amtRegex.matches(it.text.trim()) && it.xStart >= leftClusterMax - 1f }
                 .minOfOrNull { it.xStart }
             if (rightMinLabel != null) (leftClusterMax + rightMinLabel) / 2f else (colStartX + colEndX) / 2f
         } else {
@@ -583,18 +855,39 @@ object IfmsGa55aPdfParser {
         val pairs = mutableListOf<Pair<String, Long>>()
         val pendingWords = mutableListOf<String>()
 
-        for (line in lines) {
+        for (lineIdx in lines.indices) {
+            val line = lines[lineIdx]
             val ordered = line.sortedBy { it.xStart }
             val amtToken = ordered.lastOrNull { amtRegex.matches(it.text.trim()) }
             val textWords = ordered.filter { it != amtToken }.map { it.text.trim() }.filter { it.isNotEmpty() }
-            pendingWords.addAll(textWords)
 
             if (amtToken != null) {
+                pendingWords.addAll(textWords)
                 val amt = amtToken.text.replace(",", "").toDoubleOrNull()?.roundToLong() ?: 0L
                 val lbl = pendingWords.joinToString(" ").trim()
                 pendingWords.clear()
                 if (lbl.isNotEmpty() || amt != 0L) {
                     pairs.add(lbl to amt)
+                }
+            } else if (textWords.isNotEmpty()) {
+                // Keep wrapped continuation lines (e.g. DINESH 45.00 -> CHOUDHAR / Y ILD / DEDUCTION)
+                // attached to pairs.last() when the next amount line already has its own label.
+                val nextAmtLineWords = (lineIdx + 1 until lines.size)
+                    .asSequence()
+                    .map { j ->
+                        val o = lines[j].sortedBy { it.xStart }
+                        val a = o.lastOrNull { amtRegex.matches(it.text.trim()) }
+                        a to o.filter { it != a }.map { it.text.trim() }.filter { it.isNotEmpty() }
+                    }
+                    .firstOrNull { it.first != null }
+
+                val attachToPrevious = pairs.isNotEmpty() && (nextAmtLineWords == null || nextAmtLineWords.second.isNotEmpty())
+                if (attachToPrevious) {
+                    val last = pairs.removeAt(pairs.lastIndex)
+                    val joined = "${last.first} ${textWords.joinToString(" ")}".trim()
+                    pairs.add(joined to last.second)
+                } else {
+                    pendingWords.addAll(textWords)
                 }
             }
         }
@@ -608,8 +901,10 @@ object IfmsGa55aPdfParser {
             bt.contains("Surrender", ignoreCase = true) && bt.contains("Arrear", ignoreCase = true) -> BillKind.SURRENDER_ARREAR to false
             bt.contains("Surrender", ignoreCase = true) || bt.contains("Encash", ignoreCase = true) -> BillKind.SURRENDER to false
             bt.contains("Bonus", ignoreCase = true) -> BillKind.BONUS to false
-            bt.contains("DA", ignoreCase = true) -> BillKind.DA_ARREAR to false
-            bt.contains("Arrear", ignoreCase = true) -> BillKind.SALARY_ARREAR to false
+            Regex("""\bD\.?A\.?\b""", RegexOption.IGNORE_CASE).containsMatchIn(bt) -> BillKind.DA_ARREAR to false
+            bt.contains("Fixation", ignoreCase = true) ||
+                bt.contains("Arrear", ignoreCase = true) ||
+                Regex("""\bACP\b""", RegexOption.IGNORE_CASE).containsMatchIn(bt) -> BillKind.SALARY_ARREAR to false
             bt.isBlank() -> BillKind.REGULAR to true
             else -> BillKind.OTHER to false
         }
@@ -644,6 +939,7 @@ object IfmsGa55aPdfParser {
         monthDisplay: String,
         isRegular: Boolean,
         billKind: BillKind,
+        rawBillType: String = "",
         billInfo: String,
         allowances: List<Pair<String, Long>>,
         deductions: List<Pair<String, Long>>,
@@ -691,17 +987,17 @@ object IfmsGa55aPdfParser {
         }
 
         deductions.forEach { (rawLbl, amt) ->
-            val lbl = rawLbl.lowercase()
+            val lbl = rawLbl.lowercase().trim()
             when {
-                lbl.contains("gpf") && lbl.contains("loan") -> gpfLoan += amt
+                lbl == "gpfl" || lbl == "gpf-l" || (lbl.contains("gpf") && lbl.contains("loan")) -> gpfLoan += amt
                 lbl.contains("gpf") -> gpf += amt
-                (lbl == "si" || lbl == "sip" || lbl.contains("state insurance")) && lbl.contains("loan") -> siLoanInt += amt
+                lbl == "sil" || lbl == "si loan" || ((lbl.contains("si") || lbl.contains("state insurance")) && lbl.contains("loan")) -> siLoanInt += amt
                 lbl == "si" || lbl == "sip" || lbl.contains("state insurance") -> si += amt
                 lbl.contains("rghs") -> rghs += amt
                 lbl.contains("lic") -> lic += amt
                 lbl.contains("gis") || lbl.contains("group ins") -> gis += amt
-                lbl.contains("income tax") || lbl.contains("tds") || lbl == "it" -> tds += amt
-                lbl.contains("hitkari") -> hitkari += amt
+                lbl == "itax" || lbl == "it" || lbl.contains("i.tax") || lbl.contains("income tax") || lbl.contains("tds") -> tds += amt
+                lbl == "hkn" || lbl.contains("hitkari") -> hitkari += amt
                 lbl.contains("corona") || lbl.contains("cm relief") -> cmCorona += amt
                 lbl.contains("coop") || lbl.contains("co-op") -> coop += amt
                 else -> {
@@ -716,6 +1012,7 @@ object IfmsGa55aPdfParser {
             monthDisplay = monthDisplay,
             isRegularSalary = isRegular,
             billKind = billKind,
+            rawBillType = rawBillType,
             billInfo = billInfo,
             basicPay = basic,
             da = da,
@@ -793,6 +1090,7 @@ object IfmsGa55aPdfParser {
         val rowWarnings = mutableListOf<String>()
         val infoNotes = mutableListOf<String>()
         val projectedMonths = mutableListOf<String>()
+        val extraOtherBills = mutableListOf<ExtraIfmsBill>()
         var daArrearSlotUsed1 = false
         var daArrearSlotUsed2 = false
         var other1Used = false
@@ -824,6 +1122,7 @@ object IfmsGa55aPdfParser {
                     rowMap[idx] = mergeIntoRow(rowMap[idx]!!, entry)
                 }
             } else {
+                val isExtraNonSalary = entry.billKind == BillKind.SALARY_ARREAR || entry.billKind == BillKind.OTHER
                 val targetIdx = when (entry.billKind) {
                     BillKind.DA_ARREAR -> {
                         if (!daArrearSlotUsed1 && entry.monthNum in listOf(3, 4, 5, 6)) {
@@ -843,8 +1142,7 @@ object IfmsGa55aPdfParser {
                     BillKind.SURRENDER -> 14
                     BillKind.BONUS -> 15
                     BillKind.SURRENDER_ARREAR -> 16
-                    BillKind.SALARY_ARREAR -> 17
-                    BillKind.REGULAR, BillKind.OTHER -> {
+                    BillKind.SALARY_ARREAR, BillKind.REGULAR, BillKind.OTHER -> {
                         if (!other1Used) {
                             other1Used = true
                             18
@@ -854,7 +1152,22 @@ object IfmsGa55aPdfParser {
                 val targetRow = rowMap[targetIdx]!!
                 rowMap[targetIdx] = mergeIntoRow(targetRow, entry)
                 val targetTitle = targetRow.label.replace("\n", " ")
-                infoNotes.add("${entry.monthDisplay} (${entry.billKind.name.replace('_', ' ')}) → '$targetTitle' रो में रखा गया (₹${IndianFormat.format(parsedGross)})")
+                val billLabel = entry.rawBillType.ifBlank { entry.billKind.name.replace('_', ' ') }
+                if (isExtraNonSalary) {
+                    val contrib = mergeIntoRow(
+                        Ga55aRow(rowIndex = targetIdx, monthNum = null, label = targetRow.label, isSpecialRow = true),
+                        entry
+                    )
+                    extraOtherBills.add(
+                        ExtraIfmsBill(
+                            monthDisplay = entry.monthDisplay,
+                            billTypeLabel = billLabel,
+                            targetRowIndex = targetIdx,
+                            rowContribution = contrib
+                        )
+                    )
+                }
+                infoNotes.add("${entry.monthDisplay} ($billLabel) → '$targetTitle' रो में जोड़ा गया (₹${IndianFormat.format(parsedGross)})")
             }
         }
 
@@ -869,13 +1182,14 @@ object IfmsGa55aPdfParser {
             ?: finalRows.firstOrNull { !it.isSpecialRow && it.basicPay > 0L }?.basicPay
             ?: baseBundle?.master?.marchBasicPay ?: 0L
 
-        val hraRate = if (marchBasic > 0L && marchRow.hra > 0L) {
-            val pct = ((marchRow.hra.toDouble() / marchBasic.toDouble()) * 100.0).roundToInt()
+        val hraRefRow = finalRows.firstOrNull { !it.isSpecialRow && it.basicPay > 0L && it.hra > 0L } ?: marchRow
+        val hraRate = if (hraRefRow.basicPay > 0L && hraRefRow.hra > 0L) {
+            val pct = ((hraRefRow.hra.toDouble() / hraRefRow.basicPay.toDouble()) * 100.0).roundToInt()
             when {
                 pct in 8..12 -> "10%"
                 pct in 18..22 -> "20%"
                 pct in 28..32 -> "30%"
-                else -> baseBundle?.master?.hraRate ?: "10%"
+                else -> "${pct}%"
             }
         } else if (marchBasic > 0L && marchRow.hra == 0L) {
             "NA"
@@ -951,7 +1265,8 @@ object IfmsGa55aPdfParser {
             rowWarnings = rowWarnings,
             infoNotes = infoNotes,
             missingMasterFields = missingMaster,
-            customDeductionNotes = customNotes.distinct()
+            customDeductionNotes = customNotes.distinct(),
+            extraOtherBills = extraOtherBills
         )
     }
 
@@ -1017,7 +1332,8 @@ object IfmsGa55aPdfParser {
             val mNum = MONTH_MAP[m.groupValues[1].lowercase()] ?: return@mapNotNull null
             val mDisp = "${m.groupValues[1]} ${m.groupValues[2]}"
             val rest = m.groupValues[3].trim()
-            val (kind, isReg) = classifyBillType(rest.take(30))
+            val rawBillStr = rest.take(30)
+            val (kind, isReg) = classifyBillType(rawBillStr)
             val firstAllowIdx = Regex("""\b(Basic|DA|HRA|Spl\.?\s*Pay|CCA|Washing|ROP|Bonus)\b""", RegexOption.IGNORE_CASE)
                 .find(rest)?.range?.first ?: -1
             val meta = if (firstAllowIdx >= 0) rest.substring(0, firstAllowIdx) else ""
@@ -1027,6 +1343,10 @@ object IfmsGa55aPdfParser {
                 .split(Regex("""\s+""")).filter { it.isNotBlank() }
                 .filterNot { it.equals("Regular", true) || it.equals("Salary", true) || it.equals("DA", true) }
             val billInfo = formatBillInfoFromCols(ids.joinToString(" "), dates.joinToString(" "))
+            val cleanBillLabel = meta.replace(Regex("""\d{2}/\d{2}/\d{2,4}"""), " ")
+                .replace(Regex("""\b\d{6,11}\*?\b"""), " ")
+                .replace(Regex("""\s+"""), " ")
+                .trim()
 
             val amtRegex = Regex("""(-?\d[\d,]*\.\d{2})""")
             val matches = amtRegex.findAll(money).toList()
@@ -1045,7 +1365,7 @@ object IfmsGa55aPdfParser {
                 .map { it.value.first!! to it.value.second }
             val deds = pairs.withIndex().filter { (idx, p) -> p.first != null && grossIdx != null && idx > grossIdx && (totDedIdx == null || idx < totDedIdx) }
                 .map { it.value.first!! to it.value.second }
-            mapToParsedEntry(mNum, mDisp, isReg, kind, billInfo, allows, deds)
+            mapToParsedEntry(mNum, mDisp, isReg, kind, cleanBillLabel, billInfo, allows, deds)
         }
 
         if (parsed.isEmpty()) {
@@ -1096,6 +1416,38 @@ object IfmsGa55aPdfParser {
         return if (m != null) "L-${m.groupValues[1]}" else raw.trim()
     }
 
+    fun addRowValues(existing: Ga55aRow, delta: Ga55aRow): Ga55aRow {
+        val mergedBill = when {
+            existing.billInfo.isBlank() -> delta.billInfo
+            delta.billInfo.isBlank() -> existing.billInfo
+            else -> "${existing.billInfo}; ${delta.billInfo}"
+        }
+        return existing.copy(
+            basicPay = existing.basicPay + delta.basicPay,
+            da = existing.da + delta.da,
+            hra = existing.hra + delta.hra,
+            splPay = existing.splPay + delta.splPay,
+            cca = existing.cca + delta.cca,
+            washingAllow = existing.washingAllow + delta.washingAllow,
+            rop = existing.rop + delta.rop,
+            bonus = existing.bonus + delta.bonus,
+            otherAllowance = existing.otherAllowance + delta.otherAllowance,
+            gpf = existing.gpf + delta.gpf,
+            gpfLoan = existing.gpfLoan + delta.gpfLoan,
+            si = existing.si + delta.si,
+            siLoanInt = existing.siLoanInt + delta.siLoanInt,
+            rghs = existing.rghs + delta.rghs,
+            lic = existing.lic + delta.lic,
+            groupInsurance = existing.groupInsurance + delta.groupInsurance,
+            incomeTaxTds = existing.incomeTaxTds + delta.incomeTaxTds,
+            hitkariNidhi = existing.hitkariNidhi + delta.hitkariNidhi,
+            cmCoronaRelief = existing.cmCoronaRelief + delta.cmCoronaRelief,
+            cooperative = existing.cooperative + delta.cooperative,
+            otherDeduction = existing.otherDeduction + delta.otherDeduction,
+            billInfo = mergedBill
+        )
+    }
+
     private fun mergeIntoRow(existing: Ga55aRow, entry: ParsedIfmsEntry): Ga55aRow {
         val mergedBill = when {
             existing.billInfo.isBlank() -> entry.billInfo
@@ -1137,6 +1489,7 @@ object IfmsGa55aPdfParser {
         val monthDisplay: String,
         val isRegularSalary: Boolean,
         val billKind: BillKind,
+        val rawBillType: String = "",
         val billInfo: String,
         val basicPay: Long = 0L,
         val da: Long = 0L,

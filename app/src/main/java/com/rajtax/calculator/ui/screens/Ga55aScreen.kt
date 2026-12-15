@@ -18,16 +18,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -48,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -55,9 +60,55 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.model.Ga55aHeadings
 import com.rajtax.calculator.model.Ga55aRow
+
+private enum class Ga55aEditableColumn(
+    val width: Dp,
+    val headerLabel: (Ga55aHeadings) -> String,
+    val headerShort: (Ga55aHeadings) -> String,
+    val readLong: (Ga55aRow) -> Long = { 0L },
+    val writeLong: (Ga55aRow, Long) -> Ga55aRow = { r, _ -> r },
+    val isText: Boolean = false,
+    val allowNegative: Boolean = false,
+    val boldCell: Boolean = false
+) {
+    BASIC_PAY(92.dp, { "Basic Pay" }, { "Basic Pay" }, { it.basicPay }, { r, v -> r.copy(basicPay = v) }),
+    DA(88.dp, { "D.A." }, { "D.A." }, { it.da }, { r, v -> r.copy(da = v) }),
+    HRA(80.dp, { "H.R.A." }, { "H.R.A." }, { it.hra }, { r, v -> r.copy(hra = v) }),
+    SPL_PAY(72.dp, { "Spl. Pay" }, { "Spl. Pay" }, { it.splPay }, { r, v -> r.copy(splPay = v) }),
+    CCA(68.dp, { "CCA" }, { "CCA" }, { it.cca }, { r, v -> r.copy(cca = v) }),
+    WASHING(76.dp, { "Washing\nAllow." }, { "Washing Allow." }, { it.washingAllow }, { r, v -> r.copy(washingAllow = v) }),
+    ROP(68.dp, { "ROP" }, { "ROP (-ve allowed)" }, { it.rop }, { r, v -> r.copy(rop = v) }, allowNegative = true),
+    BONUS(72.dp, { "BONUS" }, { "BONUS" }, { it.bonus }, { r, v -> r.copy(bonus = v) }),
+    OTHER_ALLOW(90.dp, { it.otherAllowanceTitle }, { it.otherAllowanceTitle }, { it.otherAllowance }, { r, v -> r.copy(otherAllowance = v) }),
+    GPF(84.dp, { "GPF /\n2004" }, { "GPF / GPF 2004" }, { it.gpf }, { r, v -> r.copy(gpf = v) }),
+    GPF_LOAN(76.dp, { "GPF\nLoan" }, { "GPF LOAN" }, { it.gpfLoan }, { r, v -> r.copy(gpfLoan = v) }),
+    SI(76.dp, { "SI" }, { "SI" }, { it.si }, { r, v -> r.copy(si = v) }),
+    SI_LOAN(78.dp, { "SI Loan\n+ Int" }, { "SI LOAN + INT" }, { it.siLoanInt }, { r, v -> r.copy(siLoanInt = v) }),
+    RGHS(70.dp, { "RGHS" }, { "RGHS" }, { it.rghs }, { r, v -> r.copy(rghs = v) }),
+    LIC(74.dp, { "LIC" }, { "LIC" }, { it.lic }, { r, v -> r.copy(lic = v) }),
+    GIS(80.dp, { "Group Ins.\nAcc." }, { "Group Ins. Acc." }, { it.groupInsurance }, { r, v -> r.copy(groupInsurance = v) }),
+    TDS(90.dp, { "Income Tax\n/ TDS" }, { "Income Tax / TDS" }, { it.incomeTaxTds }, { r, v -> r.copy(incomeTaxTds = v) }, boldCell = true),
+    HITKARI(72.dp, { "Hitkari\nNidhi" }, { "Hitkari Nidhi" }, { it.hitkariNidhi }, { r, v -> r.copy(hitkariNidhi = v) }),
+    CM_CORONA(80.dp, { "CM Corona\nRelief" }, { "CM Corona Relief" }, { it.cmCoronaRelief }, { r, v -> r.copy(cmCoronaRelief = v) }),
+    COOP(70.dp, { "Coop." }, { "Cooperative" }, { it.cooperative }, { r, v -> r.copy(cooperative = v) }),
+    OTHER_DED(90.dp, { it.otherDeductionTitle }, { it.otherDeductionTitle }, { it.otherDeduction }, { r, v -> r.copy(otherDeduction = v) }),
+    BILL_INFO(136.dp, { "Bill / TV\nNo - Date" }, { "Bill No. - Date / TV No. - Date" }, isText = true);
+
+    companion object {
+        val ALLOWANCES = listOf(BASIC_PAY, DA, HRA, SPL_PAY, CCA, WASHING, ROP, BONUS, OTHER_ALLOW)
+        val DEDUCTIONS = listOf(GPF, GPF_LOAN, SI, SI_LOAN, RGHS, LIC, GIS, TDS, HITKARI, CM_CORONA, COOP, OTHER_DED)
+    }
+}
+
+private data class CellEditTarget(
+    val row: Ga55aRow,
+    val column: Ga55aEditableColumn
+)
 
 @Composable
 fun Ga55aScreen(
@@ -66,15 +117,19 @@ fun Ga55aScreen(
     importNote: StructuredNoteData? = null,
     onDismissImportNote: () -> Unit = {},
     onUpdateRow: (Ga55aRow) -> Unit,
+    onUpdateRowsBatch: (Map<Int, Ga55aRow>) -> Unit = { map -> map.values.forEach(onUpdateRow) },
     onUpdateBillInfos: (Map<Int, String>) -> Unit,
     onUpdateHeadings: (Ga55aHeadings) -> Unit
 ) {
     val fmt = IndianFormat::format
     var editingRow by remember { mutableStateOf<Ga55aRow?>(null) }
+    var editingCell by remember { mutableStateOf<CellEditTarget?>(null) }
     var showBulkTdsDialog by remember { mutableStateOf(false) }
     var showBulkGpfDialog by remember { mutableStateOf(false) }
     var showQuickBillDialog by remember { mutableStateOf(false) }
     var showHeadingsDialog by remember { mutableStateOf(false) }
+
+    val firstRegularRow = remember(rows) { rows.firstOrNull { !it.isSpecialRow } ?: rows.firstOrNull() }
 
     val horizScroll = rememberScrollState()
     val vertScroll = rememberScrollState()
@@ -145,7 +200,7 @@ fun Ga55aScreen(
             )
         }
         Text(
-            text = "किसी भी पंक्ति (Row) पर टैप करके एडिट करें • ऊपर-नीचे व दाएँ-बाएँ स्क्रॉल करें",
+            text = "किसी भी सेल/हेडर पर टैप कर 1 क्लिक में बाकी या सभी महीनों में भरें • पूरा Row एडिट करने के लिए Month पर टैप करें",
             style = MaterialTheme.typography.bodySmall,
             color = Color(0xFF475569),
             modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp)
@@ -170,31 +225,32 @@ fun Ga55aScreen(
                         HeaderCell("Month", 114.dp)
                     }
                     Row(modifier = Modifier.horizontalScroll(horizScroll)) {
-                        HeaderCell("Basic Pay", 92.dp)
-                        HeaderCell("D.A.", 88.dp)
-                        HeaderCell("H.R.A.", 80.dp)
-                        HeaderCell("Spl. Pay", 72.dp)
-                        HeaderCell("CCA", 68.dp)
-                        HeaderCell("Washing\nAllow.", 76.dp)
-                        HeaderCell("ROP", 68.dp)
-                        HeaderCell("BONUS", 72.dp)
-                        HeaderCell(headings.otherAllowanceTitle, 90.dp, Color(0xFF0066CC))
+                        Ga55aEditableColumn.ALLOWANCES.forEach { col ->
+                            val hdrColor = if (col == Ga55aEditableColumn.OTHER_ALLOW) Color(0xFF0066CC) else Color(0xFF002060)
+                            HeaderCell(
+                                text = col.headerLabel(headings),
+                                width = col.width,
+                                color = hdrColor,
+                                onClick = firstRegularRow?.let { r -> { editingCell = CellEditTarget(r, col) } }
+                            )
+                        }
                         HeaderCell("Gross\nSalary", 100.dp, Color(0xFFC00000))
-                        HeaderCell("GPF /\n2004", 84.dp)
-                        HeaderCell("GPF\nLoan", 76.dp)
-                        HeaderCell("SI", 76.dp)
-                        HeaderCell("SI Loan\n+ Int", 78.dp)
-                        HeaderCell("RGHS", 70.dp)
-                        HeaderCell("LIC", 74.dp)
-                        HeaderCell("Group Ins.\nAcc.", 80.dp)
-                        HeaderCell("Income Tax\n/ TDS", 90.dp)
-                        HeaderCell("Hitkari\nNidhi", 72.dp)
-                        HeaderCell("CM Corona\nRelief", 80.dp)
-                        HeaderCell("Coop.", 70.dp)
-                        HeaderCell(headings.otherDeductionTitle, 90.dp, Color(0xFF0066CC))
+                        Ga55aEditableColumn.DEDUCTIONS.forEach { col ->
+                            val hdrColor = if (col == Ga55aEditableColumn.OTHER_DED) Color(0xFF0066CC) else Color(0xFF002060)
+                            HeaderCell(
+                                text = col.headerLabel(headings),
+                                width = col.width,
+                                color = hdrColor,
+                                onClick = firstRegularRow?.let { r -> { editingCell = CellEditTarget(r, col) } }
+                            )
+                        }
                         HeaderCell("Total\nDeduction", 96.dp)
                         HeaderCell("Net\nPayment", 100.dp, Color(0xFFC00000))
-                        HeaderCell("Bill / TV\nNo - Date", 136.dp)
+                        HeaderCell(
+                            text = Ga55aEditableColumn.BILL_INFO.headerLabel(headings),
+                            width = Ga55aEditableColumn.BILL_INFO.width,
+                            onClick = firstRegularRow?.let { r -> { editingCell = CellEditTarget(r, Ga55aEditableColumn.BILL_INFO) } }
+                        )
                     }
                 }
 
@@ -226,70 +282,90 @@ fun Ga55aScreen(
                     Column(modifier = Modifier.horizontalScroll(horizScroll)) {
                         rows.forEach { row ->
                             Row(
-                                modifier = Modifier
-                                    .background(if (row.isSpecialRow) Color(0xFFFFFBF0) else Color.White)
-                                    .clickable { editingRow = row }
+                                modifier = Modifier.background(if (row.isSpecialRow) Color(0xFFFFFBF0) else Color.White)
                             ) {
-                                DataCell(fmt(row.basicPay), 92.dp)
-                                DataCell(fmt(row.da), 88.dp)
-                                DataCell(fmt(row.hra), 80.dp)
-                                DataCell(fmt(row.splPay), 72.dp)
-                                DataCell(fmt(row.cca), 68.dp)
-                                DataCell(fmt(row.washingAllow), 76.dp)
-                                DataCell(fmt(row.rop), 68.dp)
-                                DataCell(fmt(row.bonus), 72.dp)
-                                DataCell(fmt(row.otherAllowance), 90.dp)
-                                DataCell(fmt(row.grossSalary), 100.dp, bold = true, color = Color(0xFFC00000))
-                                DataCell(fmt(row.gpf), 84.dp)
-                                DataCell(fmt(row.gpfLoan), 76.dp)
-                                DataCell(fmt(row.si), 76.dp)
-                                DataCell(fmt(row.siLoanInt), 78.dp)
-                                DataCell(fmt(row.rghs), 70.dp)
-                                DataCell(fmt(row.lic), 74.dp)
-                                DataCell(fmt(row.groupInsurance), 80.dp)
-                                DataCell(fmt(row.incomeTaxTds), 90.dp, bold = true)
-                                DataCell(fmt(row.hitkariNidhi), 72.dp)
-                                DataCell(fmt(row.cmCoronaRelief), 80.dp)
-                                DataCell(fmt(row.cooperative), 70.dp)
-                                DataCell(fmt(row.otherDeduction), 90.dp)
-                                DataCell(fmt(row.totalDeduction), 96.dp, bold = true)
-                                DataCell(fmt(row.netPayment), 100.dp, bold = true, color = Color(0xFFC00000))
-                                DataCell(row.billInfo, 136.dp)
+                                Ga55aEditableColumn.ALLOWANCES.forEach { col ->
+                                    DataCell(
+                                        text = fmt(col.readLong(row)),
+                                        width = col.width,
+                                        bold = col.boldCell,
+                                        onClick = { editingCell = CellEditTarget(row, col) }
+                                    )
+                                }
+                                DataCell(
+                                    text = fmt(row.grossSalary),
+                                    width = 100.dp,
+                                    bold = true,
+                                    color = Color(0xFFC00000),
+                                    onClick = { editingRow = row }
+                                )
+                                Ga55aEditableColumn.DEDUCTIONS.forEach { col ->
+                                    DataCell(
+                                        text = fmt(col.readLong(row)),
+                                        width = col.width,
+                                        bold = col.boldCell,
+                                        onClick = { editingCell = CellEditTarget(row, col) }
+                                    )
+                                }
+                                DataCell(
+                                    text = fmt(row.totalDeduction),
+                                    width = 96.dp,
+                                    bold = true,
+                                    onClick = { editingRow = row }
+                                )
+                                DataCell(
+                                    text = fmt(row.netPayment),
+                                    width = 100.dp,
+                                    bold = true,
+                                    color = Color(0xFFC00000),
+                                    onClick = { editingRow = row }
+                                )
+                                DataCell(
+                                    text = row.billInfo,
+                                    width = Ga55aEditableColumn.BILL_INFO.width,
+                                    onClick = { editingCell = CellEditTarget(row, Ga55aEditableColumn.BILL_INFO) }
+                                )
                             }
                         }
 
                         // Total Row
                         Row(modifier = Modifier.background(Color(0xFFF3F6FA))) {
-                            DataCell(fmt(rows.sumOf { it.basicPay }), 92.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.da }), 88.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.hra }), 80.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.splPay }), 72.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.cca }), 68.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.washingAllow }), 76.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.rop }), 68.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.bonus }), 72.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.otherAllowance }), 90.dp, bold = true)
+                            Ga55aEditableColumn.ALLOWANCES.forEach { col ->
+                                DataCell(fmt(rows.sumOf { col.readLong(it) }), col.width, bold = true)
+                            }
                             DataCell(fmt(rows.sumOf { it.grossSalary }), 100.dp, bold = true, color = Color(0xFFC00000))
-                            DataCell(fmt(rows.sumOf { it.gpf }), 84.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.gpfLoan }), 76.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.si }), 76.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.siLoanInt }), 78.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.rghs }), 70.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.lic }), 74.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.groupInsurance }), 80.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.incomeTaxTds }), 90.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.hitkariNidhi }), 72.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.cmCoronaRelief }), 80.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.cooperative }), 70.dp, bold = true)
-                            DataCell(fmt(rows.sumOf { it.otherDeduction }), 90.dp, bold = true)
+                            Ga55aEditableColumn.DEDUCTIONS.forEach { col ->
+                                DataCell(fmt(rows.sumOf { col.readLong(it) }), col.width, bold = true)
+                            }
                             DataCell(fmt(rows.sumOf { it.totalDeduction }), 96.dp, bold = true)
                             DataCell(fmt(rows.sumOf { it.netPayment }), 100.dp, bold = true, color = Color(0xFFC00000))
-                            DataCell("", 136.dp)
+                            DataCell("", Ga55aEditableColumn.BILL_INFO.width)
                         }
                     }
                 }
             }
         }
+    }
+
+    editingCell?.let { target ->
+        EditCellDialog(
+            target = target,
+            rows = rows,
+            headings = headings,
+            onDismiss = { editingCell = null },
+            onApplySingle = { updated ->
+                onUpdateRow(updated)
+                editingCell = null
+            },
+            onApplyBatch = { updatedMap ->
+                onUpdateRowsBatch(updatedMap)
+                editingCell = null
+            },
+            onSwitchToFullRow = {
+                editingCell = null
+                editingRow = target.row
+            }
+        )
     }
 
     editingRow?.let { row ->
@@ -314,9 +390,10 @@ fun Ga55aScreen(
             },
             confirmButton = {
                 Button(onClick = {
-                    rows.filter { !it.isSpecialRow }.forEach {
-                        onUpdateRow(it.copy(incomeTaxTds = tdsValue))
+                    val updates = rows.filter { !it.isSpecialRow }.associate {
+                        it.rowIndex to it.copy(incomeTaxTds = tdsValue)
                     }
+                    onUpdateRowsBatch(updates)
                     showBulkTdsDialog = false
                 }) { Text("Apply All") }
             },
@@ -336,9 +413,10 @@ fun Ga55aScreen(
             },
             confirmButton = {
                 Button(onClick = {
-                    rows.filter { !it.isSpecialRow }.forEach {
-                        onUpdateRow(it.copy(gpf = gpfValue))
+                    val updates = rows.filter { !it.isSpecialRow }.associate {
+                        it.rowIndex to it.copy(gpf = gpfValue)
                     }
+                    onUpdateRowsBatch(updates)
                     showBulkGpfDialog = false
                 }) { Text("Apply All") }
             },
@@ -401,13 +479,19 @@ private fun resolveDisplayLabel(row: Ga55aRow, headings: Ga55aHeadings): String 
 }
 
 @Composable
-private fun HeaderCell(text: String, width: Dp, color: Color = Color(0xFF002060)) {
+private fun HeaderCell(
+    text: String,
+    width: Dp,
+    color: Color = Color(0xFF002060),
+    onClick: (() -> Unit)? = null
+) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .width(width)
             .height(58.dp)
             .border(0.5.dp, Color.Gray)
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
         Text(
@@ -428,7 +512,8 @@ private fun DataCell(
     text: String,
     width: Dp,
     bold: Boolean = false,
-    color: Color = Color(0xFF002060)
+    color: Color = Color(0xFF002060),
+    onClick: (() -> Unit)? = null
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -436,6 +521,7 @@ private fun DataCell(
             .width(width)
             .height(44.dp)
             .border(0.5.dp, Color.LightGray)
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
         Text(
@@ -448,6 +534,164 @@ private fun DataCell(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun EditCellDialog(
+    target: CellEditTarget,
+    rows: List<Ga55aRow>,
+    headings: Ga55aHeadings,
+    onDismiss: () -> Unit,
+    onApplySingle: (Ga55aRow) -> Unit,
+    onApplyBatch: (Map<Int, Ga55aRow>) -> Unit,
+    onSwitchToFullRow: () -> Unit
+) {
+    val col = target.column
+    val row = target.row
+    val rowDisplay = resolveDisplayLabel(row, headings)
+    val colTitle = col.headerShort(headings)
+
+    var numVal by remember(target) { mutableStateOf(if (col.isText) 0L else col.readLong(row)) }
+    var textVal by remember(target) { mutableStateOf(if (col.isText) row.billInfo else "") }
+
+    val applyToRow: (Ga55aRow) -> Ga55aRow = { r ->
+        if (col.isText) r.copy(billInfo = textVal) else col.writeLong(r, numVal)
+    }
+    val regularRows = remember(rows) { rows.filter { !it.isSpecialRow } }
+    val remainingRows = remember(rows, row) {
+        if (row.isSpecialRow) emptyList()
+        else rows.filter { !it.isSpecialRow && it.rowIndex >= row.rowIndex }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+        ) {
+            Column {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(Color(0xFF0F2D6B), Color(0xFF2563EB))
+                            )
+                        )
+                        .padding(horizontal = 16.dp, vertical = 13.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = Color.White.copy(alpha = 0.2f),
+                            shape = CircleShape,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = colTitle,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp
+                            )
+                            Text(
+                                text = "चयनित पंक्ति: $rowDisplay • एक क्लिक में कई माह भरें",
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(16.dp)
+                ) {
+                    if (col.isText) {
+                        TextInputField(colTitle, textVal, { textVal = it })
+                    } else {
+                        NumberInputField(
+                            label = "$colTitle (₹)",
+                            value = numVal,
+                            onValueChange = { numVal = it },
+                            allowNegative = col.allowNegative
+                        )
+                    }
+
+                    Button(
+                        onClick = { onApplySingle(applyToRow(row)) },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F2D6B)),
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                    ) {
+                        Text("केवल $rowDisplay में भरें", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                    }
+
+                    if (!row.isSpecialRow && remainingRows.size in 2..11) {
+                        FilledTonalButton(
+                            onClick = {
+                                onApplyBatch(remainingRows.associate { it.rowIndex to applyToRow(it) })
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(44.dp)
+                        ) {
+                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "$rowDisplay से Feb/2027 तक (${remainingRows.size} माह) भरें",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            onApplyBatch(regularRows.associate { it.rowIndex to applyToRow(it) })
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "सभी 12 नियमित माह (Mar → Feb) में भरें",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = onSwitchToFullRow) {
+                            Text("पूरा $rowDisplay Row एडिट करें", fontSize = 11.5.sp)
+                        }
+                        TextButton(onClick = onDismiss) {
+                            Text("रद्द करें", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
