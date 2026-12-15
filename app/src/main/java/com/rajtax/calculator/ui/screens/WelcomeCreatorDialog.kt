@@ -32,7 +32,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -121,7 +120,7 @@ fun WelcomeCreatorDialog(
                             painter = painterResource(id = R.drawable.creator_photo),
                             contentDescription = "Ranu Vaishnav",
                             contentScale = ContentScale.Crop,
-                            alignment = BiasAlignment(0f, -0.45f),
+                            alignment = Alignment.Center,
                             modifier = Modifier
                                 .matchParentSize()
                                 .clip(CircleShape)
@@ -239,8 +238,8 @@ fun WelcomeCreatorDialog(
                     ) {
                         FeatureLine("100% Safe & Offline • सारी प्रक्रिया आपके डिवाइस पर ही")
                         FeatureLine("Exact A4 GA55A & Tax (New Regime) PDF")
+                        FeatureLine("Arrear / Fixation / Other (Yes/No) व 1-क्लिक सेल फिल")
                         FeatureLine("Auto-Fill रिव्यू (Checkbox चुनें) व PDF GPF सुरक्षित")
-                        FeatureLine("Multi-Employee Profile & JSON Backup")
                     }
                 }
 
