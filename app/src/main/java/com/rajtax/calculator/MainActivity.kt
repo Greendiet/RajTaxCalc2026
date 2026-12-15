@@ -543,6 +543,7 @@ class MainActivity : ComponentActivity() {
                                     importNote = importNote,
                                     onDismissImportNote = { vm.dismissImportSummaryNote() },
                                     onUpdateRow = { vm.updateGa55aRow(it) },
+                                    onUpdateRowsBatch = { vm.updateGa55aRowsBatch(it) },
                                     onUpdateBillInfos = { vm.updateBillInfos(it) },
                                     onUpdateHeadings = { vm.updateHeadings(it) }
                                 )
