@@ -383,4 +383,175 @@ class IfmsPdfParserTest {
         assertEquals(180000L, projected.bundle.rows.sumOf { it.siLoanInt })
         assertEquals(81000L, projected.bundle.rows.sumOf { it.incomeTaxTds })
     }
+
+    @Test
+    fun parsePositionedPages_handlesRealVerticallyCenteredMonthRowsAndSingleTokenTotalStop() {
+        val rawHeader = """
+            DDO Code : 17327 Office Name : GSSS, SALRIYAKALA TAN : JDHG09339B
+            Employee Name : BHAGWAN SINGH RAJPOOT Employee ID : RJBW199908007510
+            Designation : Senior Teacher (वरिष्ठ अध्यापक) Pay Scale : L12
+            GPF Number : 927264 Account No : 61171489909 PAN : AJMPR0635F
+            Total Allowances: 393,975.00 Total Deductions: 114,264.00 Total Net Amount : 279,711.00
+        """.trimIndent()
+
+        // Exact coordinates from real IFMS 3.0 PDF where Month/Year is vertically centered 5-15pt below Basic/Net/Gross!
+        val p1 = listOf(
+            PdfWordToken(0, 36.0f, 75.0f, 176.8f, "Pay Month"),
+            PdfWordToken(0, 94.8f, 130.0f, 181.4f, "Bill Type"),
+            PdfWordToken(0, 154.3f, 185.0f, 176.8f, "Bill No."),
+            PdfWordToken(0, 208.8f, 240.0f, 176.8f, "Bill Date"),
+            PdfWordToken(0, 273.5f, 440.0f, 181.4f, "-----------------------Allowances---------------------"),
+            PdfWordToken(0, 470.8f, 495.0f, 176.8f, "Gross"),
+            PdfWordToken(0, 467.8f, 502.0f, 186.0f, "Amount"),
+            PdfWordToken(0, 535.1f, 700.0f, 181.4f, "---------------------Deductions--------------------"),
+            PdfWordToken(0, 724.1f, 745.0f, 176.8f, "Total"),
+            PdfWordToken(0, 715.1f, 758.0f, 186.0f, "Deductions"),
+            PdfWordToken(0, 778.8f, 795.0f, 176.8f, "Net"),
+
+            // March Regular (3-line deductions: March is at 207.9, top line is 202.5 = 5.4pt ABOVE March!)
+            PdfWordToken(0, 36.0f, 60.0f, 207.9f, "March"),
+            PdfWordToken(0, 36.0f, 55.0f, 216.0f, "2026"),
+            PdfWordToken(0, 98.5f, 128.0f, 208.0f, "Regular"),
+            PdfWordToken(0, 101.5f, 126.0f, 215.9f, "Salary"),
+            PdfWordToken(0, 151.4f, 190.0f, 208.0f, "508061951"),
+            PdfWordToken(0, 158.4f, 182.0f, 215.9f, "55373"),
+            PdfWordToken(0, 211.4f, 242.0f, 204.5f, "25/03/26"),
+            PdfWordToken(0, 211.4f, 242.0f, 212.4f, "02/04/26"),
+            PdfWordToken(0, 259.4f, 280.0f, 202.5f, "Basic"),
+            PdfWordToken(0, 317.5f, 349.0f, 203.4f, "71100.00"),
+            PdfWordToken(0, 259.4f, 278.0f, 211.4f, "HRA"),
+            PdfWordToken(0, 321.0f, 349.0f, 212.3f, "7110.00"),
+            PdfWordToken(0, 357.3f, 370.0f, 202.5f, "DA"),
+            PdfWordToken(0, 418.8f, 452.0f, 203.4f, "41,238.00"),
+            PdfWordToken(0, 470.7f, 508.0f, 203.7f, "119,448.00"),
+            PdfWordToken(0, 518.4f, 536.0f, 202.5f, "ITax"),
+            PdfWordToken(0, 578.2f, 608.0f, 203.4f, "9,000.00"),
+            PdfWordToken(0, 518.4f, 542.0f, 211.4f, "RGHS"),
+            PdfWordToken(0, 583.4f, 608.0f, 212.3f, "875.00"),
+            PdfWordToken(0, 518.4f, 532.0f, 220.3f, "SIL"),
+            PdfWordToken(0, 574.7f, 608.0f, 221.2f, "20,000.00"),
+            PdfWordToken(0, 626.2f, 644.0f, 202.5f, "GPF"),
+            PdfWordToken(0, 691.0f, 720.0f, 202.5f, "4,200.00"),
+            PdfWordToken(0, 626.2f, 640.0f, 210.3f, "SIP"),
+            PdfWordToken(0, 691.0f, 720.0f, 210.3f, "3,000.00"),
+            PdfWordToken(0, 725.6f, 758.0f, 202.5f, "37,075.00"),
+            PdfWordToken(0, 775.2f, 808.0f, 202.8f, "82,373.00"),
+
+            // June Regular right above July
+            PdfWordToken(0, 36.0f, 56.0f, 373.5f, "June"),
+            PdfWordToken(0, 36.0f, 55.0f, 381.6f, "2026"),
+            PdfWordToken(0, 98.5f, 128.0f, 373.6f, "Regular"),
+            PdfWordToken(0, 101.5f, 126.0f, 381.5f, "Salary"),
+            PdfWordToken(0, 151.4f, 190.0f, 373.6f, "509404295"),
+            PdfWordToken(0, 154.9f, 185.0f, 381.5f, "1164690"),
+            PdfWordToken(0, 211.4f, 242.0f, 370.1f, "22/06/26"),
+            PdfWordToken(0, 211.4f, 242.0f, 378.0f, "01/07/26"),
+            PdfWordToken(0, 259.4f, 280.0f, 368.1f, "Basic"),
+            PdfWordToken(0, 317.5f, 349.0f, 369.0f, "71100.00"),
+            PdfWordToken(0, 259.4f, 278.0f, 377.0f, "HRA"),
+            PdfWordToken(0, 321.0f, 349.0f, 377.9f, "7110.00"),
+            PdfWordToken(0, 357.3f, 370.0f, 368.1f, "DA"),
+            PdfWordToken(0, 418.8f, 452.0f, 369.0f, "42,660.00"),
+            PdfWordToken(0, 470.7f, 508.0f, 369.3f, "120,870.00"),
+            PdfWordToken(0, 518.4f, 536.0f, 368.1f, "ITax"),
+            PdfWordToken(0, 578.2f, 608.0f, 369.0f, "9,000.00"),
+            PdfWordToken(0, 518.4f, 542.0f, 377.0f, "RGHS"),
+            PdfWordToken(0, 583.4f, 608.0f, 377.9f, "875.00"),
+            PdfWordToken(0, 518.4f, 532.0f, 385.9f, "SIL"),
+            PdfWordToken(0, 574.7f, 608.0f, 386.8f, "20,000.00"),
+            PdfWordToken(0, 626.2f, 644.0f, 368.1f, "GPF"),
+            PdfWordToken(0, 691.0f, 720.0f, 368.1f, "4,200.00"),
+            PdfWordToken(0, 626.2f, 640.0f, 375.9f, "SIP"),
+            PdfWordToken(0, 691.0f, 720.0f, 375.9f, "3,000.00"),
+            PdfWordToken(0, 725.6f, 758.0f, 368.1f, "37,075.00"),
+            PdfWordToken(0, 775.2f, 808.0f, 368.4f, "83,795.00"),
+
+            // July Regular: July centered at 418.3, while top line (Basic/DA/Gross/Net/ITax/GPF) is 15.4pt higher at 402.9!
+            PdfWordToken(0, 36.0f, 55.0f, 418.3f, "July"),
+            PdfWordToken(0, 36.0f, 55.0f, 426.5f, "2026"),
+            PdfWordToken(0, 98.5f, 128.0f, 418.5f, "Regular"),
+            PdfWordToken(0, 101.5f, 126.0f, 426.3f, "Salary"),
+            PdfWordToken(0, 151.4f, 190.0f, 418.5f, "509904523"),
+            PdfWordToken(0, 154.9f, 185.0f, 426.3f, "1676052"),
+            PdfWordToken(0, 211.4f, 242.0f, 415.0f, "22/07/26"),
+            PdfWordToken(0, 211.4f, 242.0f, 422.8f, "01/08/26"),
+            PdfWordToken(0, 259.4f, 280.0f, 402.9f, "Basic"),
+            PdfWordToken(0, 317.5f, 349.0f, 403.7f, "73200.00"),
+            PdfWordToken(0, 259.4f, 278.0f, 411.8f, "HRA"),
+            PdfWordToken(0, 321.0f, 349.0f, 412.7f, "7320.00"),
+            PdfWordToken(0, 357.3f, 370.0f, 402.9f, "DA"),
+            PdfWordToken(0, 418.8f, 452.0f, 403.7f, "43,920.00"),
+            PdfWordToken(0, 470.7f, 508.0f, 404.1f, "124,440.00"),
+            PdfWordToken(0, 518.4f, 536.0f, 402.9f, "ITax"),
+            PdfWordToken(0, 578.2f, 608.0f, 403.7f, "9,000.00"),
+            PdfWordToken(0, 518.4f, 542.0f, 411.8f, "RGHS"),
+            PdfWordToken(0, 583.4f, 608.0f, 412.7f, "875.00"),
+            PdfWordToken(0, 518.4f, 532.0f, 420.7f, "SIL"),
+            PdfWordToken(0, 574.7f, 608.0f, 421.6f, "20,000.00"),
+            PdfWordToken(0, 626.2f, 644.0f, 402.9f, "GPF"),
+            PdfWordToken(0, 691.0f, 720.0f, 402.9f, "4,800.00"),
+            PdfWordToken(0, 626.2f, 640.0f, 410.7f, "SIP"),
+            PdfWordToken(0, 691.0f, 720.0f, 410.7f, "3,000.00"),
+            PdfWordToken(0, 626.2f, 656.0f, 418.5f, "DINESH"),
+            PdfWordToken(0, 699.7f, 720.0f, 418.5f, "45.00"),
+            PdfWordToken(0, 626.2f, 668.0f, 426.3f, "CHOUDHAR"),
+            PdfWordToken(0, 626.2f, 650.0f, 434.1f, "Y ILD"),
+            PdfWordToken(0, 626.2f, 672.0f, 441.9f, "DEDUCTION"),
+            PdfWordToken(0, 725.6f, 758.0f, 402.9f, "37,720.00"),
+            PdfWordToken(0, 775.2f, 808.0f, 403.2f, "86,720.00")
+        )
+
+        // Page 2 without column headers, followed by single-token "Total Allowances" summary section
+        val p2 = listOf(
+            PdfWordToken(1, 649.7f, 705.0f, 60.3f, "Financial Year"),
+            PdfWordToken(1, 730.0f, 775.0f, 60.3f, "2026-2027"),
+            PdfWordToken(1, 36.0f, 70.0f, 155.8f, "November"),
+            PdfWordToken(1, 36.0f, 55.0f, 163.9f, "2026"),
+            PdfWordToken(1, 98.5f, 128.0f, 155.9f, "Regular"),
+            PdfWordToken(1, 101.5f, 126.0f, 163.7f, "Salary"),
+            PdfWordToken(1, 151.4f, 190.0f, 155.9f, "512473644"),
+            PdfWordToken(1, 154.9f, 185.0f, 163.7f, "3769103"),
+            PdfWordToken(1, 211.4f, 242.0f, 152.4f, "23/11/26"),
+            PdfWordToken(1, 211.4f, 242.0f, 160.2f, "01/12/26"),
+            PdfWordToken(1, 259.4f, 280.0f, 150.3f, "Basic"),
+            PdfWordToken(1, 317.5f, 349.0f, 151.2f, "73200.00"),
+            PdfWordToken(1, 259.4f, 278.0f, 159.2f, "HRA"),
+            PdfWordToken(1, 321.0f, 349.0f, 160.1f, "7320.00"),
+            PdfWordToken(1, 357.3f, 370.0f, 150.3f, "DA"),
+            PdfWordToken(1, 418.8f, 452.0f, 151.2f, "46,116.00"),
+            PdfWordToken(1, 470.7f, 508.0f, 151.6f, "126,636.00"),
+            PdfWordToken(1, 518.4f, 536.0f, 150.3f, "ITax"),
+            PdfWordToken(1, 578.2f, 608.0f, 151.2f, "9,000.00"),
+            PdfWordToken(1, 518.4f, 542.0f, 159.2f, "RGHS"),
+            PdfWordToken(1, 583.4f, 608.0f, 160.1f, "875.00"),
+            PdfWordToken(1, 518.4f, 532.0f, 168.2f, "SIL"),
+            PdfWordToken(1, 574.7f, 608.0f, 169.1f, "20,000.00"),
+            PdfWordToken(1, 626.2f, 644.0f, 150.3f, "GPF"),
+            PdfWordToken(1, 691.0f, 720.0f, 150.3f, "4,800.00"),
+            PdfWordToken(1, 626.2f, 640.0f, 158.1f, "SIP"),
+            PdfWordToken(1, 691.0f, 720.0f, 158.1f, "3,000.00"),
+            PdfWordToken(1, 725.6f, 758.0f, 150.3f, "37,675.00"),
+            PdfWordToken(1, 775.2f, 808.0f, 150.6f, "88,961.00"),
+            // Single-token "Total Allowances" summary row that must stop parsing on Page 2
+            PdfWordToken(1, 99.6f, 168.0f, 198.6f, "Total Allowances"),
+            PdfWordToken(1, 341.3f, 412.0f, 198.6f, "Total Deductions"),
+            PdfWordToken(1, 283.4f, 305.0f, 211.7f, "ITax"),
+            PdfWordToken(1, 431.0f, 462.0f, 211.7f, "81,000.00")
+        )
+
+        val res = IfmsGa55aPdfParser.parsePositionedPages(
+            tokensByPage = listOf(p1, p2),
+            pageWidths = listOf(841.9f, 841.9f),
+            rawText = rawHeader
+        )
+
+        assertEquals(4, res.parsedEntryCount)
+        assertEquals(false, res.hasAnyWarning)
+        assertEquals(71100L, res.bundle.rows[0].basicPay) // March
+        assertEquals(71100L, res.bundle.rows[3].basicPay) // June
+        assertEquals(73200L, res.bundle.rows[4].basicPay) // July
+        assertEquals(45L, res.bundle.rows[4].otherDeduction)
+        assertEquals(73200L, res.bundle.rows[8].basicPay) // November
+        assertEquals(0L, res.bundle.rows[8].otherAllowance) // Summary ITax 81,000 didn't leak!
+    }
 }

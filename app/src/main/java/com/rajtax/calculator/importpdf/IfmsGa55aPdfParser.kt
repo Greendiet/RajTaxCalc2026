@@ -391,9 +391,10 @@ object IfmsGa55aPdfParser {
                 !tokens.any { t -> abs(t.y - it.y) < 3f && t.text.equals("Total", ignoreCase = true) && t.xStart < it.xStart }
         }
         val hdrY = headerCandidate?.y
+        val stopY = findTableStopY(tokens, hdrY?.plus(12f) ?: 0f)
 
-        // Anchor directly to actual data tokens in the table so labels like Basic, HRA, GPF 2004, SIP are NEVER clipped!
-        val bodyTokens = if (hdrY != null) tokens.filter { it.y > hdrY + 12f } else tokens
+        // Anchor directly to actual table body tokens (excluding summary totals at bottom of 1-page PDFs)
+        val bodyTokens = tokens.filter { it.y > (hdrY?.plus(12f) ?: 0f) && it.y < stopY }
         val dateRegex = Regex("""^\d{2}/\d{2}/\d{2,4}$""")
         val dateTokens = bodyTokens.filter { dateRegex.matches(it.text.trim()) && it.xStart < pageW * 0.36f }
         val maxDateEndX = dateTokens.maxOfOrNull { it.xEnd }
@@ -402,6 +403,11 @@ object IfmsGa55aPdfParser {
         val basicTokens = bodyTokens.filter {
             (it.text.equals("Basic", ignoreCase = true) || it.text.equals("HRA", ignoreCase = true)) &&
                 it.xStart in (pageW * 0.22f)..(pageW * 0.45f)
+        }.ifEmpty {
+            bodyTokens.filter {
+                (it.text.equals("Bonus", ignoreCase = true) || it.text.equals("DA", ignoreCase = true)) &&
+                    it.xStart in (pageW * 0.22f)..(pageW * 0.36f)
+            }
         }
         val minAllowLabelX = basicTokens.minOfOrNull { it.xStart }
 
@@ -411,6 +417,9 @@ object IfmsGa55aPdfParser {
                 it.text.equals("SI", ignoreCase = true) ||
                 it.text.equals("SIL", ignoreCase = true) ||
                 it.text.equals("ITax", ignoreCase = true) ||
+                it.text.equals("RGHS", ignoreCase = true) ||
+                it.text.equals("LIC", ignoreCase = true) ||
+                it.text.equals("GIS", ignoreCase = true) ||
                 it.text.equals("NPS", ignoreCase = true)) &&
                 it.xStart in (pageW * 0.50f)..(pageW * 0.78f)
         }
@@ -472,8 +481,8 @@ object IfmsGa55aPdfParser {
             val grossAmtTokens = bodyTokens.filter {
                 Regex("""^-?[\d,]+\.\d{2}$""").matches(it.text.trim()) &&
                     it.xEnd >= (grossStart - 4f) &&
-                    it.xEnd <= (grossEnd + 20f) &&
-                    it.xStart > (pageW * 0.535f)
+                    it.xEnd <= (grossEnd + 24f) &&
+                    it.xCenter > (grossStart - 15f)
             }
             val minGrossAmtX = grossAmtTokens.minOfOrNull { it.xStart }
             val resolvedGrossX = if (minGrossAmtX != null) {
@@ -504,7 +513,7 @@ object IfmsGa55aPdfParser {
                     Regex("""^-?[\d,]+\.\d{2}$""").matches(it.text.trim()) &&
                         it.xEnd >= (tdRefX - 4f) &&
                         it.xEnd < (resolvedNetX - 2f) &&
-                        it.xStart > (pageW * 0.850f)
+                        it.xStart > (pageW * 0.840f)
                 }
                 val minTdAmtX = tdAmtTokens.minOfOrNull { it.xStart }
                 if (minTdAmtX != null) {
@@ -538,28 +547,56 @@ object IfmsGa55aPdfParser {
         )
     }
 
+    private fun findHeaderEndY(tokens: List<PdfWordToken>): Float {
+        val colHdrEnd = tokens
+            .filter {
+                (it.text.equals("Pay", ignoreCase = true) ||
+                    it.text.contains("--Allowances", ignoreCase = true) ||
+                    it.text.equals("Gross", ignoreCase = true)) && it.y < 230f
+            }
+            .maxOfOrNull { it.y + 3f }
+        if (colHdrEnd != null) return colHdrEnd
+
+        return tokens
+            .filter {
+                it.y < 85f && (
+                    it.text.contains("Financial", ignoreCase = true) ||
+                        it.text.contains("Page", ignoreCase = true) ||
+                        it.text.contains("GA55", ignoreCase = true) ||
+                        Regex("""^20\d{2}-20\d{2}$""").matches(it.text.trim())
+                    )
+            }
+            .maxOfOrNull { it.y + 5f } ?: 0f
+    }
+
+    private fun findTableStopY(tokens: List<PdfWordToken>, afterY: Float): Float {
+        val stopTok = tokens
+            .filter { it.y > afterY }
+            .sortedBy { it.y }
+            .firstOrNull { tok ->
+                tok.text.startsWith("Total Allowances", ignoreCase = true) ||
+                    (tok.text.startsWith("Total Deductions", ignoreCase = true) && tok.xStart < 450f) ||
+                    (tok.text.startsWith("Allowances", ignoreCase = true) &&
+                        tokens.any { t ->
+                            abs(t.y - tok.y) < 3f &&
+                                t.text.equals("Total", ignoreCase = true) &&
+                                t.xStart < tok.xStart &&
+                                t.xStart < 250f
+                        }) ||
+                    tok.text.startsWith("Note:", ignoreCase = true) ||
+                    tok.text.startsWith("https://ifms", ignoreCase = true)
+            }
+        return stopTok?.y ?: Float.MAX_VALUE
+    }
+
     private fun extractEntriesFromPageTokens(
         tokens: List<PdfWordToken>,
         bounds: ColumnBounds
     ): List<ParsedIfmsEntry> {
         if (tokens.isEmpty()) return emptyList()
 
-        val stopToken = tokens.firstOrNull {
-            it.text.equals("Allowances", ignoreCase = true) &&
-                tokens.any { t -> abs(t.y - it.y) < 3f && t.text.equals("Total", ignoreCase = true) && t.xStart < it.xStart }
-        } ?: tokens.firstOrNull {
-            it.text.startsWith("Note:", ignoreCase = true) ||
-                it.text.startsWith("https://ifms", ignoreCase = true)
-        }
-        val stopY = stopToken?.y ?: Float.MAX_VALUE
-
-        val headerEndY = tokens
-            .filter {
-                (it.text.equals("Pay", ignoreCase = true) ||
-                    it.text.contains("--Allowances", ignoreCase = true) ||
-                    it.text.equals("Gross", ignoreCase = true)) && it.y < 230f
-            }
-            .maxOfOrNull { it.y + 7f } ?: 0f
+        val headerEndY = findHeaderEndY(tokens)
+        val stopY = findTableStopY(tokens, headerEndY)
 
         val monthStarts = tokens
             .filter {
@@ -572,15 +609,76 @@ object IfmsGa55aPdfParser {
 
         if (monthStarts.isEmpty()) return emptyList()
 
+        val amtRegex = Regex("""^-?[\d,]+\.\d{2}$""")
+        val allGrossTokens = tokens
+            .filter {
+                it.y > headerEndY &&
+                    it.y < stopY &&
+                    it.xStart >= bounds.grossX &&
+                    it.xStart < bounds.deductionsX &&
+                    amtRegex.matches(it.text.trim())
+            }
+            .sortedBy { it.y }
+        val allNetTokens = tokens
+            .filter {
+                it.y > headerEndY &&
+                    it.y < stopY &&
+                    it.xStart >= bounds.netX &&
+                    amtRegex.matches(it.text.trim())
+            }
+            .sortedBy { it.y }
+
+        // In IFMS GA55A PDFs, Month/Year is vertically centered inside tall multi-line rows while
+        // Basic/DA/Gross/ITax/GPF/TotalDed/Net sit at the top line of each row. Anchor topY using
+        // min(monthY, grossY, netY) so top-line entries are NEVER stolen by the row above.
+        val rowTops = FloatArray(monthStarts.size)
+        for (i in monthStarts.indices) {
+            val mY = monthStarts[i].y
+            val prevMonthY = if (i > 0) monthStarts[i - 1].y else headerEndY
+
+            val rowGrossY = if (allGrossTokens.size == monthStarts.size) {
+                allGrossTokens[i].y
+            } else {
+                allGrossTokens.lastOrNull { it.y > prevMonthY + 6f && it.y <= mY + 6f }?.y
+            }
+            val rowNetY = if (allNetTokens.size == monthStarts.size) {
+                allNetTokens[i].y
+            } else {
+                allNetTokens.lastOrNull { it.y > prevMonthY + 6f && it.y <= mY + 6f }?.y
+            }
+
+            val anchorTop = minOf(mY, rowGrossY ?: mY, rowNetY ?: mY)
+            var topY = anchorTop - 4.5f
+
+            if (i == 0) {
+                topY = maxOf(headerEndY, topY)
+            } else {
+                val minFloor = prevMonthY + 2f
+                topY = maxOf(topY, minFloor)
+
+                val gapTokens = tokens
+                    .filter { it.y >= minFloor && it.y <= anchorTop + 0.5f && it.xStart >= bounds.billTypeX }
+                    .sortedBy { it.y }
+                val prevBeforeTop = gapTokens.lastOrNull { it.y < anchorTop - 3.5f }
+                if (prevBeforeTop != null && prevBeforeTop.y >= topY) {
+                    val firstCur = gapTokens.firstOrNull { it.y >= anchorTop - 3.5f }
+                    if (firstCur != null) {
+                        topY = (prevBeforeTop.y + firstCur.y) / 2f
+                    }
+                }
+            }
+            rowTops[i] = topY
+        }
+
         val result = mutableListOf<ParsedIfmsEntry>()
         for (i in monthStarts.indices) {
             val mTok = monthStarts[i]
             val monthNum = MONTH_MAP[mTok.text.lowercase()] ?: continue
-            val rowTopY = mTok.y - 4f
+            val rowTopY = rowTops[i]
             val rowBotY = if (i + 1 < monthStarts.size) {
-                monthStarts[i + 1].y - 4f
+                rowTops[i + 1]
             } else {
-                stopY - 2f
+                stopY - 1f
             }
 
             val rowTokens = tokens.filter { it.y >= rowTopY && it.y < rowBotY }
@@ -650,8 +748,8 @@ object IfmsGa55aPdfParser {
         val amtXPositions = tokens.filter { amtRegex.matches(it.text.trim()) }.map { it.xEnd }.sorted()
         val splitX = if (amtXPositions.size >= 2 && (amtXPositions.last() - amtXPositions.first()) > 70f) {
             // Right after the leftmost amount cluster
-            val leftClusterMax = amtXPositions.first() + 8f
-            val rightMinLabel = tokens.filter { !amtRegex.matches(it.text.trim()) && it.xStart > leftClusterMax - 4f }
+            val leftClusterMax = amtXPositions.filter { it <= amtXPositions.first() + 12f }.max()
+            val rightMinLabel = tokens.filter { !amtRegex.matches(it.text.trim()) && it.xStart >= leftClusterMax - 1f }
                 .minOfOrNull { it.xStart }
             if (rightMinLabel != null) (leftClusterMax + rightMinLabel) / 2f else (colStartX + colEndX) / 2f
         } else {
