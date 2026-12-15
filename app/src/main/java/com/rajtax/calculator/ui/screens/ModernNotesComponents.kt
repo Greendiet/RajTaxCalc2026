@@ -22,14 +22,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -149,14 +149,14 @@ fun buildAutoFillDiff(
 
 fun IfmsImportResult.toStructuredNote(): StructuredNoteData {
     val fmt = IndianFormat::format
-    val gMatch = projectedMonthsCount > 0 || pdfSummaryGross == null || pdfSummaryGross == matchedTotalGross
-    val dMatch = projectedMonthsCount > 0 || pdfSummaryDeduction == null || pdfSummaryDeduction == matchedTotalDeduction
+    val gSum = pdfSummaryGross
+    val dSum = pdfSummaryDeduction
     val allWarnings = mutableListOf<String>()
-    if (!gMatch && pdfSummaryGross != null) {
-        allWarnings.add("कुल Gross अंतर: PDF ₹${fmt(pdfSummaryGross)} ≠ पढ़ा गया ₹${fmt(matchedTotalGross)}")
+    if (projectedMonthsCount == 0 && gSum != null && gSum != matchedTotalGross) {
+        allWarnings.add("कुल Gross अंतर: PDF ₹${fmt(gSum)} ≠ पढ़ा गया ₹${fmt(matchedTotalGross)}")
     }
-    if (!dMatch && pdfSummaryDeduction != null) {
-        allWarnings.add("कुल Deduction अंतर: PDF ₹${fmt(pdfSummaryDeduction)} ≠ पढ़ा गया ₹${fmt(matchedTotalDeduction)}")
+    if (projectedMonthsCount == 0 && dSum != null && dSum != matchedTotalDeduction) {
+        allWarnings.add("कुल Deduction अंतर: PDF ₹${fmt(dSum)} ≠ पढ़ा गया ₹${fmt(matchedTotalDeduction)}")
     }
     allWarnings.addAll(rowWarnings)
 
@@ -419,7 +419,7 @@ fun AutoFillDiffConfirmDialog(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.CompareArrows,
+                                    imageVector = Icons.AutoMirrored.Filled.CompareArrows,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(22.dp)
@@ -780,7 +780,7 @@ private fun StructuredNoteSections(note: StructuredNoteData) {
     if (note.customItems.isNotEmpty()) {
         NoteCategoryCard(
             title = "Other Deduction में जोड़ी गई कटौतियाँ",
-            icon = Icons.Default.Label,
+            icon = Icons.AutoMirrored.Filled.Label,
             bg = Color(0xFFF5F3FF),
             border = Color(0xFFDDD6FE),
             accent = Color(0xFF6D28D9),

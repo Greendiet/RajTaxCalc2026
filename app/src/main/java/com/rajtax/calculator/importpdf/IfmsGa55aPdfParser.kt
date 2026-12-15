@@ -471,13 +471,15 @@ object IfmsGa55aPdfParser {
 
             val grossAmtTokens = bodyTokens.filter {
                 Regex("""^-?[\d,]+\.\d{2}$""").matches(it.text.trim()) &&
-                    it.xStart >= (grossStart - 10f) && it.xEnd <= (grossEnd + 16f)
+                    it.xEnd >= (grossStart - 4f) &&
+                    it.xEnd <= (grossEnd + 20f) &&
+                    it.xStart > (pageW * 0.535f)
             }
             val minGrossAmtX = grossAmtTokens.minOfOrNull { it.xStart }
             val resolvedGrossX = if (minGrossAmtX != null) {
                 minOf(grossStart - 3f, minGrossAmtX - 4f)
             } else {
-                grossStart - 5f
+                grossStart - 12f
             }
 
             val resolvedDeductionsX = when {
@@ -487,7 +489,7 @@ object IfmsGa55aPdfParser {
             val resolvedNetX = run {
                 val netAmtTokens = bodyTokens.filter {
                     Regex("""^-?[\d,]+\.\d{2}$""").matches(it.text.trim()) &&
-                        it.xStart > (netHdr?.xStart ?: (pageW * 0.915f)) - 12f
+                        it.xEnd >= ((netHdr?.xStart ?: (pageW * 0.915f)) - 4f)
                 }
                 val minNetAmtX = netAmtTokens.minOfOrNull { it.xStart }
                 if (minNetAmtX != null) {
@@ -500,7 +502,9 @@ object IfmsGa55aPdfParser {
                 val tdRefX = totalDedHdr?.xStart ?: (pageW * 0.858f)
                 val tdAmtTokens = bodyTokens.filter {
                     Regex("""^-?[\d,]+\.\d{2}$""").matches(it.text.trim()) &&
-                        it.xStart >= (pageW * 0.856f) && it.xEnd < resolvedNetX - 4f
+                        it.xEnd >= (tdRefX - 4f) &&
+                        it.xEnd < (resolvedNetX - 2f) &&
+                        it.xStart > (pageW * 0.850f)
                 }
                 val minTdAmtX = tdAmtTokens.minOfOrNull { it.xStart }
                 if (minTdAmtX != null) {
