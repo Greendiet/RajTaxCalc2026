@@ -120,7 +120,7 @@ fun WelcomeCreatorDialog(
                             painter = painterResource(id = R.drawable.creator_photo),
                             contentDescription = "Ranu Vaishnav",
                             contentScale = ContentScale.Crop,
-                            alignment = Alignment.Center,
+                            alignment = Alignment.TopCenter,
                             modifier = Modifier
                                 .matchParentSize()
                                 .clip(CircleShape)
