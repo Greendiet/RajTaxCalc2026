@@ -654,8 +654,9 @@ class MainActivity : ComponentActivity() {
                 pendingIfmsImport?.let { res ->
                     IfmsImportPreviewDialog(
                         result = res,
-                        onConfirm = {
-                            vm.applyIfmsImport(res, importAsNewEmployee)
+                        budgetConfig = budgetConfig,
+                        onConfirm = { finalResult ->
+                            vm.applyIfmsImport(finalResult, importAsNewEmployee)
                             pendingIfmsImport = null
                             Toast.makeText(context, "GA55A डेटा Auto-Fill हो गया!", Toast.LENGTH_SHORT).show()
                             coroutineScope.launch { pagerState.animateScrollToPage(2) }

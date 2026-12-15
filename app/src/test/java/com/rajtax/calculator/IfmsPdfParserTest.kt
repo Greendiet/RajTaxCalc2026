@@ -177,4 +177,210 @@ class IfmsPdfParserTest {
         assertEquals(false, res.hasAnyWarning)
         assertEquals(true, res.buildSummaryBannerText().contains("100% मैच हुआ"))
     }
+
+    @Test
+    fun parsePositionedPages_matchesComplexBhagwanSinghPdfWithSilAndItaxAndMissingMonths() {
+        val rawHeader = """
+            DDO Code : 17327 Office Name : GSSS, SALRIYAKALA TAN : JDHG09339B
+            Employee Name : BHAGWAN SINGH RAJPOOT Employee ID : RJBW199908007510
+            Designation : Senior Teacher (वरिष्ठ अध्यापक) Pay Scale : L12
+            GPF Number : 927264 Account No : 61171489909 PAN : AJMPR0635F
+            Total Allowances: 1,182,447.00 Total Deductions: 353,586.00 Total Net Amount : 828,861.00
+        """.trimIndent()
+
+        val p1 = mutableListOf(
+            PdfWordToken(0, 25f, 45f, 160f, "Pay"),
+            PdfWordToken(0, 48f, 75f, 160f, "Month"),
+            PdfWordToken(0, 88f, 105f, 160f, "Bill"),
+            PdfWordToken(0, 107f, 128f, 160f, "Type"),
+            PdfWordToken(0, 152f, 168f, 160f, "Bill"),
+            PdfWordToken(0, 170f, 184f, 160f, "No."),
+            PdfWordToken(0, 206f, 222f, 160f, "Bill"),
+            PdfWordToken(0, 224f, 244f, 160f, "Date"),
+            PdfWordToken(0, 340f, 405f, 160f, "Allowances"),
+            PdfWordToken(0, 470f, 502f, 160f, "Gross"),
+            PdfWordToken(0, 466f, 506f, 170f, "Amount"),
+            PdfWordToken(0, 580f, 645f, 160f, "Deductions"),
+            PdfWordToken(0, 730f, 756f, 160f, "Total"),
+            PdfWordToken(0, 720f, 764f, 170f, "Deductions"),
+            PdfWordToken(0, 795f, 815f, 160f, "Net")
+        )
+
+        fun regRow(
+            page: Int, y: Float, month: String, billNo: String, tvNo: String,
+            billDt: String, tvDt: String, basic: String, hra: String, da: String,
+            gross: String, gpf: String, sip: String, gis: String? = null,
+            silInRightCol: Boolean = false, dineshExtra: Boolean = false,
+            totDed: String, net: String
+        ): List<PdfWordToken> {
+            val l = mutableListOf(
+                PdfWordToken(page, 25f, 62f, y, month),
+                PdfWordToken(page, 25f, 52f, y + 10f, "2026"),
+                PdfWordToken(page, 85f, 122f, y, "Regular"),
+                PdfWordToken(page, 85f, 120f, y + 10f, "Salary"),
+                PdfWordToken(page, 148f, 194f, y, billNo),
+                PdfWordToken(page, 148f, 188f, y + 10f, tvNo),
+                PdfWordToken(page, 204f, 244f, y, billDt),
+                PdfWordToken(page, 204f, 244f, y + 10f, tvDt),
+                // Allowances
+                PdfWordToken(page, 260f, 286f, y, "Basic"),
+                PdfWordToken(page, 314f, 348f, y, basic),
+                PdfWordToken(page, 260f, 282f, y + 10f, "HRA"),
+                PdfWordToken(page, 314f, 348f, y + 10f, hra),
+                PdfWordToken(page, 355f, 372f, y, "DA"),
+                PdfWordToken(page, 405f, 446f, y, da),
+                PdfWordToken(page, 466f, 506f, y, gross),
+                // Deductions left
+                PdfWordToken(page, 522f, 544f, y, "ITax"),
+                PdfWordToken(page, 566f, 602f, y, "9,000.00"),
+                PdfWordToken(page, 522f, 548f, y + 10f, "RGHS"),
+                PdfWordToken(page, 574f, 602f, y + 10f, "875.00"),
+                // Deductions right
+                PdfWordToken(page, 628f, 648f, y, "GPF"),
+                PdfWordToken(page, 686f, 722f, y, gpf),
+                PdfWordToken(page, 628f, 646f, y + 10f, "SIP"),
+                PdfWordToken(page, 686f, 722f, y + 10f, sip)
+            )
+            if (gis != null) {
+                l += PdfWordToken(page, 522f, 540f, y + 20f, "GIS")
+                l += PdfWordToken(page, 574f, 602f, y + 20f, gis)
+            }
+            if (silInRightCol) {
+                l += PdfWordToken(page, 628f, 646f, y + 20f, "SIL")
+                l += PdfWordToken(page, 682f, 722f, y + 20f, "20,000.00")
+            } else {
+                l += PdfWordToken(page, 522f, 540f, y + 20f, "SIL")
+                l += PdfWordToken(page, 562f, 602f, y + 20f, "20,000.00")
+            }
+            if (dineshExtra) {
+                // Top-aligned 45.00 right on DINESH line, with wrapped text below!
+                l += PdfWordToken(page, 628f, 668f, y + 20f, "DINESH")
+                l += PdfWordToken(page, 700f, 722f, y + 20f, "45.00")
+                l += PdfWordToken(page, 628f, 678f, y + 29f, "CHOUDHAR")
+                l += PdfWordToken(page, 628f, 654f, y + 38f, "Y ILD")
+                l += PdfWordToken(page, 628f, 682f, y + 47f, "DEDUCTION")
+            }
+            l += PdfWordToken(page, 726f, 762f, y, totDed)
+            l += PdfWordToken(page, 785f, 822f, y, net)
+            return l
+        }
+
+        p1 += regRow(0, 190f, "March", "508061951", "55373", "25/03/26", "02/04/26", "71100.00", "7110.00", "41,238.00", "119,448.00", "4,200.00", "3,000.00", totDed = "37,075.00", net = "82,373.00")
+        // April Surrender Bill(15 days)
+        p1 += listOf(
+            PdfWordToken(0, 25f, 52f, 225f, "April"),
+            PdfWordToken(0, 25f, 52f, 235f, "2026"),
+            PdfWordToken(0, 82f, 126f, 225f, "Surrender"),
+            PdfWordToken(0, 82f, 134f, 235f, "Bill(15 days)"),
+            PdfWordToken(0, 148f, 194f, 225f, "508281153"),
+            PdfWordToken(0, 148f, 188f, 235f, "1826875"),
+            PdfWordToken(0, 204f, 244f, 225f, "09/04/26"),
+            PdfWordToken(0, 204f, 244f, 235f, "05/08/26"),
+            PdfWordToken(0, 260f, 286f, 225f, "Basic"),
+            PdfWordToken(0, 314f, 348f, 225f, "35550.00"),
+            PdfWordToken(0, 355f, 372f, 225f, "DA"),
+            PdfWordToken(0, 405f, 446f, 225f, "20,619.00"),
+            PdfWordToken(0, 468f, 506f, 225f, "56,169.00"),
+            PdfWordToken(0, 785f, 822f, 225f, "56,169.00")
+        )
+        p1 += regRow(0, 260f, "April", "508416211", "448376", "22/04/26", "01/05/26", "71100.00", "7110.00", "41,238.00", "119,448.00", "4,200.00", "3,000.00", gis = "700.00", silInRightCol = true, totDed = "37,775.00", net = "81,673.00")
+        p1 += regRow(0, 298f, "May", "508977438", "791830", "23/05/26", "01/06/26", "71100.00", "7110.00", "42,660.00", "120,870.00", "4,200.00", "3,000.00", totDed = "37,075.00", net = "83,795.00")
+        // June DA
+        p1 += listOf(
+            PdfWordToken(0, 25f, 52f, 335f, "June"),
+            PdfWordToken(0, 25f, 52f, 345f, "2026"),
+            PdfWordToken(0, 88f, 106f, 335f, "DA"),
+            PdfWordToken(0, 148f, 194f, 335f, "509350948"),
+            PdfWordToken(0, 148f, 188f, 345f, "1108566"),
+            PdfWordToken(0, 204f, 244f, 335f, "22/06/26"),
+            PdfWordToken(0, 204f, 244f, 345f, "24/06/26"),
+            PdfWordToken(0, 260f, 278f, 335f, "DA"),
+            PdfWordToken(0, 314f, 348f, 335f, "5688.00"),
+            PdfWordToken(0, 470f, 506f, 335f, "5,688.00"),
+            PdfWordToken(0, 522f, 544f, 335f, "GPF"),
+            PdfWordToken(0, 566f, 602f, 335f, "5,688.00"),
+            PdfWordToken(0, 728f, 762f, 335f, "5,688.00"),
+            PdfWordToken(0, 795f, 822f, 335f, "0.00")
+        )
+        p1 += regRow(0, 365f, "June", "509404295", "1164690", "22/06/26", "01/07/26", "71100.00", "7110.00", "42,660.00", "120,870.00", "4,200.00", "3,000.00", totDed = "37,075.00", net = "83,795.00")
+        p1 += regRow(0, 405f, "July", "509904523", "1676052", "22/07/26", "01/08/26", "73200.00", "7320.00", "43,920.00", "124,440.00", "4,800.00", "3,000.00", dineshExtra = true, totDed = "37,720.00", net = "86,720.00")
+        p1 += regRow(0, 460f, "August", "510602767", "2186488", "23/08/26", "01/09/26", "73200.00", "7320.00", "43,920.00", "124,440.00", "4,800.00", "3,000.00", totDed = "37,675.00", net = "86,765.00")
+        p1 += regRow(0, 495f, "September", "511132972", "2617433", "21/09/26", "01/10/26", "73200.00", "7320.00", "43,920.00", "124,440.00", "4,800.00", "3,000.00", totDed = "37,675.00", net = "86,765.00")
+        p1 += regRow(0, 530f, "October", "511762147", "3108217", "22/10/26", "02/11/26", "73200.00", "7320.00", "43,920.00", "124,440.00", "4,800.00", "3,000.00", totDed = "37,675.00", net = "86,765.00")
+
+        // Page 2: Nov Bonus, Nov DA, Nov Regular + Summary stop
+        val p2 = mutableListOf(
+            PdfWordToken(1, 25f, 65f, 88f, "November"),
+            PdfWordToken(1, 25f, 52f, 98f, "2026"),
+            PdfWordToken(1, 88f, 118f, 88f, "Bonus"),
+            PdfWordToken(1, 148f, 194f, 88f, "512032468"),
+            PdfWordToken(1, 148f, 188f, 98f, "3308498"),
+            PdfWordToken(1, 204f, 244f, 88f, "03/11/26"),
+            PdfWordToken(1, 204f, 244f, 98f, "05/11/26"),
+            PdfWordToken(1, 260f, 290f, 88f, "Bonus"),
+            PdfWordToken(1, 314f, 348f, 88f, "6774.00"),
+            PdfWordToken(1, 470f, 506f, 88f, "6,774.00"),
+            PdfWordToken(1, 522f, 544f, 88f, "GPF"),
+            PdfWordToken(1, 566f, 602f, 88f, "1,694.00"),
+            PdfWordToken(1, 728f, 762f, 88f, "1,694.00"),
+            PdfWordToken(1, 785f, 822f, 88f, "5,080.00"),
+
+            PdfWordToken(1, 25f, 65f, 116f, "November"),
+            PdfWordToken(1, 25f, 52f, 126f, "2026"),
+            PdfWordToken(1, 88f, 106f, 116f, "DA"),
+            PdfWordToken(1, 148f, 194f, 116f, "512399004"),
+            PdfWordToken(1, 148f, 188f, 126f, "3616962"),
+            PdfWordToken(1, 204f, 244f, 116f, "20/11/26"),
+            PdfWordToken(1, 204f, 244f, 126f, "23/11/26"),
+            PdfWordToken(1, 260f, 278f, 116f, "DA"),
+            PdfWordToken(1, 314f, 348f, 116f, "8784.00"),
+            PdfWordToken(1, 470f, 506f, 116f, "8,784.00"),
+            PdfWordToken(1, 522f, 544f, 116f, "GPF"),
+            PdfWordToken(1, 566f, 602f, 116f, "8,784.00"),
+            PdfWordToken(1, 728f, 762f, 116f, "8,784.00"),
+            PdfWordToken(1, 795f, 822f, 116f, "0.00")
+        )
+        p2 += regRow(1, 144f, "November", "512473644", "3769103", "23/11/26", "01/12/26", "73200.00", "7320.00", "46,116.00", "126,636.00", "4,800.00", "3,000.00", totDed = "37,675.00", net = "88,961.00")
+        p2 += PdfWordToken(1, 90f, 120f, 190f, "Total")
+        p2 += PdfWordToken(1, 122f, 180f, 190f, "Allowances")
+
+        val res = IfmsGa55aPdfParser.parsePositionedPages(
+            tokensByPage = listOf(p1, p2),
+            pageWidths = listOf(842f, 842f),
+            rawText = rawHeader
+        )
+
+        assertEquals("BHAGWAN SINGH RAJPOOT", res.bundle.master.employeeName)
+        assertEquals("L-12", res.bundle.master.payLevel)
+        assertEquals("10%", res.bundle.master.hraRate)
+        assertEquals(71100L, res.bundle.master.marchBasicPay)
+        assertEquals(13, res.parsedEntryCount)
+        assertEquals(1182447L, res.matchedTotalGross)
+        assertEquals(353586L, res.matchedTotalDeduction)
+        assertEquals(828861L, res.matchedTotalNet)
+        assertEquals(81000L, res.bundle.rows.sumOf { it.incomeTaxTds })
+        assertEquals(180000L, res.bundle.rows.sumOf { it.siLoanInt })
+        assertEquals(56966L, res.bundle.rows.sumOf { it.gpf })
+        assertEquals(27000L, res.bundle.rows.sumOf { it.si })
+        assertEquals(7875L, res.bundle.rows.sumOf { it.rghs })
+        assertEquals(700L, res.bundle.rows.sumOf { it.groupInsurance })
+        assertEquals(45L, res.bundle.rows.sumOf { it.otherDeduction })
+        assertEquals(true, res.customDeductionNotes.any { it.contains("DINESH CHOUDHAR") })
+        assertEquals(false, res.hasAnyWarning)
+
+        // Verify missing months Dec/Jan/Feb & interactive system projection
+        assertEquals(listOf("Dec/2026", "Jan/2027", "Feb/2027"), res.missingRegularMonthLabels())
+        val projected = res.withProjectedMissingMonths()
+        assertEquals(3, projected.projectedMonthsCount)
+        assertEquals(false, projected.hasAnyWarning)
+        assertEquals(73200L, projected.bundle.rows[9].basicPay)
+        assertEquals(46116L, projected.bundle.rows[9].da)
+        assertEquals(7320L, projected.bundle.rows[9].hra)
+        assertEquals(4800L, projected.bundle.rows[9].gpf)
+        assertEquals(3000L, projected.bundle.rows[9].si)
+        assertEquals(250L, projected.bundle.rows[9].hitkariNidhi)
+        // PDF rows & special rows remain untouched
+        assertEquals(180000L, projected.bundle.rows.sumOf { it.siLoanInt })
+        assertEquals(81000L, projected.bundle.rows.sumOf { it.incomeTaxTds })
+    }
 }

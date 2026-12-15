@@ -60,6 +60,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.importpdf.IfmsImportResult
+import com.rajtax.calculator.model.BudgetConfig
 import com.rajtax.calculator.model.Ga55aRow
 
 data class StructuredNoteData(
@@ -148,8 +149,8 @@ fun buildAutoFillDiff(
 
 fun IfmsImportResult.toStructuredNote(): StructuredNoteData {
     val fmt = IndianFormat::format
-    val gMatch = pdfSummaryGross == null || pdfSummaryGross == matchedTotalGross
-    val dMatch = pdfSummaryDeduction == null || pdfSummaryDeduction == matchedTotalDeduction
+    val gMatch = projectedMonthsCount > 0 || pdfSummaryGross == null || pdfSummaryGross == matchedTotalGross
+    val dMatch = projectedMonthsCount > 0 || pdfSummaryDeduction == null || pdfSummaryDeduction == matchedTotalDeduction
     val allWarnings = mutableListOf<String>()
     if (!gMatch && pdfSummaryGross != null) {
         allWarnings.add("कुल Gross अंतर: PDF ₹${fmt(pdfSummaryGross)} ≠ पढ़ा गया ₹${fmt(matchedTotalGross)}")
@@ -159,10 +160,10 @@ fun IfmsImportResult.toStructuredNote(): StructuredNoteData {
     }
     allWarnings.addAll(rowWarnings)
 
-    val headline = if (allWarnings.isEmpty()) {
-        "IFMS PDF के कुल टोटल से 100% सटीक मिलान हुआ ($parsedEntryCount बिल)"
-    } else {
-        "PDF डेटा पढ़ा गया ($parsedEntryCount बिल) — कृपया चेतावनी वाले बिंदु जाँचें"
+    val headline = when {
+        allWarnings.isNotEmpty() -> "PDF डेटा पढ़ा गया ($parsedEntryCount बिल) — कृपया चेतावनी वाले बिंदु जाँचें"
+        projectedMonthsCount > 0 -> "PDF के $parsedEntryCount बिल 100% मैच हुए + $projectedMonthsCount आगे के माह सिस्टम से तैयार ✅"
+        else -> "IFMS PDF के कुल टोटल से 100% सटीक मिलान हुआ ($parsedEntryCount बिल)"
     }
 
     return StructuredNoteData(
@@ -183,11 +184,21 @@ fun IfmsImportResult.toStructuredNote(): StructuredNoteData {
 @Composable
 fun IfmsImportPreviewDialog(
     result: IfmsImportResult,
-    onConfirm: () -> Unit,
+    budgetConfig: BudgetConfig = BudgetConfig.default(),
+    onConfirm: (IfmsImportResult) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val note = remember(result) { result.toStructuredNote() }
-    val m = result.bundle.master
+    val missingMonths = remember(result) { result.missingRegularMonthLabels() }
+    var includeFutureMonths by remember(result) { mutableStateOf(missingMonths.isNotEmpty()) }
+    val effectiveResult = remember(result, includeFutureMonths, budgetConfig) {
+        if (includeFutureMonths && missingMonths.isNotEmpty()) {
+            result.withProjectedMissingMonths(budgetConfig)
+        } else {
+            result
+        }
+    }
+    val note = remember(effectiveResult) { effectiveResult.toStructuredNote() }
+    val m = effectiveResult.bundle.master
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -267,6 +278,70 @@ fun IfmsImportPreviewDialog(
                     }
 
                     StructuredNoteSections(note)
+
+                    if (missingMonths.isNotEmpty()) {
+                        Surface(
+                            color = Color(0xFFEFF6FF),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.2.dp, Color(0xFF93C5FD)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "आगे के खाली महीने मिले (${missingMonths.joinToString(", ")})",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.5.sp,
+                                    color = Color(0xFF0F2D6B)
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "क्या इन बाकी महीनों की सैलरी मेरे सिस्टम (Master नियमों) के हिसाब से आगे की बना दूँ?",
+                                    fontSize = 11.5.sp,
+                                    color = Color(0xFF334155)
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Surface(
+                                        color = if (includeFutureMonths) Color(0xFF0F2D6B) else Color.White,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, if (includeFutureMonths) Color(0xFF0F2D6B) else Color(0xFFCBD5E1)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { includeFutureMonths = true }
+                                    ) {
+                                        Text(
+                                            text = "हाँ, आगे के महीने बना दें",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (includeFutureMonths) Color.White else Color(0xFF334155),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        color = if (!includeFutureMonths) Color(0xFF0F2D6B) else Color.White,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, if (!includeFutureMonths) Color(0xFF0F2D6B) else Color(0xFFCBD5E1)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { includeFutureMonths = false }
+                                    ) {
+                                        Text(
+                                            text = "नहीं, केवल PDF रखें",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (!includeFutureMonths) Color.White else Color(0xFF334155),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Row(
@@ -283,7 +358,7 @@ fun IfmsImportPreviewDialog(
                         Text("रद्द करें")
                     }
                     Button(
-                        onClick = onConfirm,
+                        onClick = { onConfirm(effectiveResult) },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F2D6B)),
                         modifier = Modifier.weight(1.4f).height(46.dp)
