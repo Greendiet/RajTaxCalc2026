@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main, master, beta-pdf-import, beta-master-controller, beta-pdf-complex-fix ]
+    branches: [ main, master, beta-pdf-import, beta-master-controller, beta-pdf-complex-fix, beta-app-updater ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
@@ -70,19 +70,26 @@ jobs:
 
       - name: Prepare Direct Download APK
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-        run: cp app/build/outputs/apk/release/app-release.apk RajTaxCalc-FY2026-27.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk RajTaxCalc-FY2026-27.apk
+          APP_VER_CODE=$(grep -E "versionCode\s*=" app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          APP_VER_NAME=$(grep -E "versionName\s*=" app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "APP_VERSION_CODE=$APP_VER_CODE" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=$APP_VER_NAME" >> "$GITHUB_ENV"
 
       - name: Publish Direct APK to GitHub Releases
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: "Raj Tax Calc FY 2026-27 (v1.0.${{ github.run_number }})"
+          name: "Raj Tax Calc v${{ env.APP_VERSION_NAME }} (Build ${{ env.APP_VERSION_CODE }} • #${{ github.run_number }})"
           make_latest: true
           body: |
+            <!-- versionCode:${{ env.APP_VERSION_CODE }} versionName:${{ env.APP_VERSION_NAME }} -->
             ### राजस्थान सरकार शिक्षा विभाग — आयकर गणना प्रपत्र (FY 2026-27)
             - **IFMS 3.0 GA55A PDF Auto-Fill (Complex Supported)**: `SIL`, `ITax`, मल्टी-लाइन कटौती, बाकी महीनों की ऑटो-गणना व **Salary/Fixation Arrear/Other** के लिए Yes/No पॉपअप (`Other 1/2`)
             - **Excel-Style 1-Click Cell Fill (GA55A)**: किसी भी सेल/हेडर पर टैप कर 1 क्लिक में बाकी या सभी 12 माह में भरें
+            - **GitHub Auto-Update Pop-up**: नया वर्जन आने पर ऐप में ही अपडेट की सूचना व 1-क्लिक डाउनलोड (इंटरनेट केवल अपडेट हेतु)
             - **Password-Protected Master Controller (`Rules 🔒`)**: बिना कोडिंग के आगामी वर्षों (FY), टैक्स स्लैब, 87(A), DA%, HRA%, बोनस, GPF व RGHS स्लैब बदलें
             - **स्मार्ट Auto-Fill Cross-Check**: Checkbox से चुनें कि किस माह का डेटा अपडेट करना है (PDF GPF सुरक्षित)
             - **Sticky GA55A Headers & Sharp Print PDF**: साफ़ हिंदी मात्रा, शार्प इंग्लिश फॉन्ट व A4 लेआउट

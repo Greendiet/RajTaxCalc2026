@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -74,6 +75,7 @@ import com.rajtax.calculator.model.MasterData
 import com.rajtax.calculator.print.PdfReportGenerator
 import com.rajtax.calculator.print.ReportPrinter
 import com.rajtax.calculator.ui.TaxCalculatorViewModel
+import com.rajtax.calculator.ui.screens.AppUpdateDialog
 import com.rajtax.calculator.ui.screens.AutoFillDiffConfirmDialog
 import com.rajtax.calculator.ui.screens.AutoFillDiffNote
 import com.rajtax.calculator.ui.screens.EmployeeListScreen
@@ -87,6 +89,9 @@ import com.rajtax.calculator.ui.screens.MasterDataScreen
 import com.rajtax.calculator.ui.screens.TaxPreviewScreen
 import com.rajtax.calculator.ui.screens.WelcomeCreatorDialog
 import com.rajtax.calculator.ui.theme.RajTaxTheme
+import com.rajtax.calculator.update.AppUpdateInfo
+import com.rajtax.calculator.update.GitHubUpdateChecker
+import com.rajtax.calculator.update.UpdateCheckResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -129,6 +134,19 @@ class MainActivity : ComponentActivity() {
                 var pendingAutoFillDiff by remember { mutableStateOf<Pair<MasterData, AutoFillDiffNote>?>(null) }
                 var showControllerAuthDialog by remember { mutableStateOf(false) }
                 var showControllerDialog by remember { mutableStateOf(false) }
+                var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+                var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
+
+                // Silent check once on app open; fails silently when offline
+                LaunchedEffect(Unit) {
+                    val res = withContext(Dispatchers.IO) {
+                        GitHubUpdateChecker.checkLatestRelease(context)
+                    }
+                    if (res is UpdateCheckResult.UpdateAvailable) {
+                        availableUpdate = res.info
+                        showUpdateDialog = true
+                    }
+                }
 
                 LaunchedEffect(pagerState.settledPage) {
                     val page = pagerState.settledPage
@@ -305,6 +323,35 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     }
+                                }
+                                if (availableUpdate != null) {
+                                    Surface(
+                                        color = Color(0xFF10B981),
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable { showUpdateDialog = true }
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.SystemUpdate,
+                                                contentDescription = "Update Available",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(3.dp))
+                                            Text(
+                                                text = "Update",
+                                                color = Color.White,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
                                 }
                                 Surface(
                                     color = Color.White.copy(alpha = 0.18f),
@@ -601,8 +648,46 @@ class MainActivity : ComponentActivity() {
                 if (showWelcomeDialog) {
                     WelcomeCreatorDialog(
                         fyLabel = budgetConfig.fyLabel,
+                        onCheckUpdate = {
+                            Toast.makeText(context, "GitHub पर अपडेट जाँचा जा रहा है...", Toast.LENGTH_SHORT).show()
+                            coroutineScope.launch {
+                                val res = withContext(Dispatchers.IO) {
+                                    GitHubUpdateChecker.checkLatestRelease(context)
+                                }
+                                when (res) {
+                                    is UpdateCheckResult.UpdateAvailable -> {
+                                        availableUpdate = res.info
+                                        showWelcomeDialog = false
+                                        showUpdateDialog = true
+                                    }
+                                    is UpdateCheckResult.UpToDate -> {
+                                        Toast.makeText(
+                                            context,
+                                            "आपका ऐप लेटेस्ट है ✅ (v${res.currentVersionName})",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                    UpdateCheckResult.OfflineOrUnavailable -> {
+                                        Toast.makeText(
+                                            context,
+                                            "इंटरनेट उपलब्ध नहीं है या GitHub से संपर्क नहीं हो सका।",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            }
+                        },
                         onDismiss = { showWelcomeDialog = false }
                     )
+                }
+
+                if (showUpdateDialog && !showWelcomeDialog) {
+                    availableUpdate?.let { upd ->
+                        AppUpdateDialog(
+                            update = upd,
+                            onDismiss = { showUpdateDialog = false }
+                        )
+                    }
                 }
 
                 if (showControllerAuthDialog) {
