@@ -4,6 +4,8 @@ import com.rajtax.calculator.model.BudgetConfig
 import com.rajtax.calculator.model.Ga55aRow
 import com.rajtax.calculator.model.IncomeDeductionInputs
 import com.rajtax.calculator.model.MasterData
+import com.rajtax.calculator.model.OldRegimeComputationResult
+import com.rajtax.calculator.model.TaxComparisonSummary
 import com.rajtax.calculator.model.TaxComputationResult
 import kotlin.math.roundToLong
 
@@ -426,6 +428,146 @@ object TaxCalculationEngine {
             row39TotalTaxDeposited = row39TotalDeposited,
             payableOrRefundable = payable,
             payableLabel = payableLabel
+        )
+    }
+
+    /**
+     * Section 10(13A) HRA exemption for Old Tax Regime:
+     * Least of: (1) Actual HRA received, (2) Annual Rent Paid - 10% of (Basic + DA), (3) 40% Non-Metro or 50% Metro of (Basic + DA).
+     */
+    fun calculateHraExemption10_13A(
+        rows: List<Ga55aRow>,
+        inputs: IncomeDeductionInputs
+    ): Long {
+        if (inputs.oldSec10_13aHraExempt > 0L) {
+            return minOf(rows.sumOf { it.hra }, inputs.oldSec10_13aHraExempt)
+        }
+        if (inputs.oldAnnualRentPaid <= 0L) return 0L
+        val actualHra = rows.sumOf { it.hra }.coerceAtLeast(0L)
+        if (actualHra <= 0L) return 0L
+        val basicPlusDa = rows.sumOf { it.basicPay + it.da }.coerceAtLeast(0L)
+        val rentMinusTenPct = maxOf(0L, inputs.oldAnnualRentPaid - (basicPlusDa * 0.10).roundToLong())
+        val pctLimit = (basicPlusDa * if (inputs.oldIsMetroCity) 0.50 else 0.40).roundToLong()
+        return minOf(actualHra, rentMinusTenPct, pctLimit).coerceAtLeast(0L)
+    }
+
+    /**
+     * Verified Old Tax Regime computation for FY 2026-27 (AY 2027-28):
+     * - Age slabs: <60 (₹2.5L Nil, 5% up to 5L, 20% 5L–10L, 30% >10L), 60–79 (₹3L Nil), 80+ (₹5L Nil)
+     * - Std Deduction Sec 16(ia): ₹50,000; HRA 10(13A); 24(b) Home Loan up to ₹2,00,000
+     * - 80C (GPF+SI+LIC+GIS from GA55A + Extra 80C, max ₹1,50,000); 80CCD(1B) max ₹50,000; 80CCD(2); 80D; Sec 57 max ₹15,000
+     * - Sec 87A Rebate: up to ₹12,500 strictly if taxable income <= ₹5,00,000 (no marginal relief)
+     * - 4% Cess & Sec 288A rounding (nearest ₹10)
+     */
+    fun calculateTaxOldRegime(
+        rows: List<Ga55aRow>,
+        inputs: IncomeDeductionInputs,
+        config: BudgetConfig = BudgetConfig.default()
+    ): OldRegimeComputationResult {
+        val grossSalary = rows.sumOf { it.grossSalary }
+        val hraExemption = calculateHraExemption10_13A(rows, inputs)
+        val otherExempt = inputs.exemptAllowancesSec10_14.coerceAtLeast(0L)
+        val totalExempt10 = hraExemption + otherExempt
+        val balanceAfter10 = maxOf(0L, grossSalary - totalExempt10)
+
+        val stdDedOld = minOf(balanceAfter10, inputs.oldStdDeduction.coerceIn(0L, 50_000L))
+        val netSalaryIncome = maxOf(0L, balanceAfter10 - stdDedOld)
+
+        val homeLoan24bClaimed = inputs.oldHomeLoanInterest24b.coerceIn(0L, 200_000L)
+        val housePropertyNet = inputs.housePropertyIncome - homeLoan24bClaimed
+        val grossTotalIncome = maxOf(0L, netSalaryIncome + housePropertyNet + inputs.otherIncome)
+
+        val ga55a80c = rows.sumOf { it.gpf + it.si + it.lic + it.groupInsurance }.coerceAtLeast(0L)
+        val extra80c = inputs.oldExtra80C.coerceAtLeast(0L)
+        val sec80cEligible = minOf(150_000L, ga55a80c + extra80c)
+        val sec80ccd1bEligible = inputs.oldSec80CCD1B.coerceIn(0L, 50_000L)
+        val sec80ccd2 = inputs.npsEmployerSec80CCD2.coerceAtLeast(0L)
+        val sec80dEligible = inputs.oldSec80D.coerceAtLeast(0L)
+        val familyPensionOld = inputs.familyPensionSec57.coerceIn(0L, 15_000L)
+        val otherChap6A = inputs.oldOtherChapter6A.coerceAtLeast(0L)
+
+        val totalChap6A = sec80cEligible + sec80ccd1bEligible + sec80ccd2 +
+            sec80dEligible + familyPensionOld + otherChap6A
+
+        val taxableRaw = maxOf(0L, grossTotalIncome - totalChap6A)
+        val rounded288A = roundToNearestTen(taxableRaw)
+
+        val exemptionLimit = inputs.ageCategory.basicExemptionLimit
+        val slab5 = if (exemptionLimit < 500_000L) {
+            (maxOf(0L, minOf(rounded288A, 500_000L) - exemptionLimit) * 0.05).roundToLong()
+        } else 0L
+        val slab20 = (maxOf(0L, minOf(rounded288A, 1_000_000L) - 500_000L) * 0.20).roundToLong()
+        val slab30 = (maxOf(0L, rounded288A - 1_000_000L) * 0.30).roundToLong()
+        val totalSlabTax = slab5 + slab20 + slab30
+
+        val rebate87A = if (rounded288A <= 500_000L) minOf(totalSlabTax, 12_500L) else 0L
+        val balanceTax = totalSlabTax - rebate87A
+        val cess = (balanceTax * (config.cessPercent / 100.0)).roundToLong()
+        val totalWithCess = balanceTax + cess
+        val liability = maxOf(0L, totalWithCess - inputs.reliefSec89)
+
+        val tdsSalary = rows.sumOf { it.incomeTaxTds }
+        val totalDeposited = tdsSalary + inputs.advanceTaxOtherTds
+        val payable = liability - totalDeposited
+        val payableLabel = when {
+            payable > 0L -> "Income Tax Payable (Old Tax Regime)"
+            payable < 0L -> "Income Tax Refundable (Old Tax Regime)"
+            else -> "Income Tax Payable/Refundable (Old Tax Regime)"
+        }
+
+        return OldRegimeComputationResult(
+            ageCategory = inputs.ageCategory,
+            basicExemptionLimit = exemptionLimit,
+            grossSalary = grossSalary,
+            hraExemptionSec10_13A = hraExemption,
+            otherExemptSec10_14 = otherExempt,
+            totalExemptionsSec10 = totalExempt10,
+            balanceSalaryAfterSec10 = balanceAfter10,
+            stdDeductionSec16 = stdDedOld,
+            netSalaryIncome = netSalaryIncome,
+            housePropertyNetIncome = housePropertyNet,
+            homeLoan24bClaimed = homeLoan24bClaimed,
+            otherIncome = inputs.otherIncome,
+            grossTotalIncome = grossTotalIncome,
+            ga55a80cSource = ga55a80c,
+            extra80cManual = extra80c,
+            sec80cEligible = sec80cEligible,
+            sec80ccd1bEligible = sec80ccd1bEligible,
+            sec80ccd2EmployerNps = sec80ccd2,
+            sec80dEligible = sec80dEligible,
+            familyPensionDedOld = familyPensionOld,
+            otherChapter6A = otherChap6A,
+            totalChapter6ADeductions = totalChap6A,
+            taxableIncomeRaw = taxableRaw,
+            roundedTaxableIncome288A = rounded288A,
+            slab0ToExemptionTax = 0L,
+            slab5PercentTax = slab5,
+            slab20PercentTax = slab20,
+            slab30PercentTax = slab30,
+            totalSlabTax = totalSlabTax,
+            rebate87A = rebate87A,
+            balanceTax = balanceTax,
+            cess4Percent = cess,
+            totalTaxWithCess = totalWithCess,
+            reliefSec89 = inputs.reliefSec89,
+            totalTaxLiability = liability,
+            totalTaxDeposited = totalDeposited,
+            payableOrRefundable = payable,
+            payableLabel = payableLabel
+        )
+    }
+
+    fun calculateComparison(
+        rows: List<Ga55aRow>,
+        inputs: IncomeDeductionInputs,
+        config: BudgetConfig = BudgetConfig.default()
+    ): TaxComparisonSummary {
+        val newRes = calculateTaxNewRegime(rows, inputs, config)
+        val oldRes = calculateTaxOldRegime(rows, inputs, config)
+        return TaxComparisonSummary(
+            newRegime = newRes,
+            oldRegime = oldRes,
+            selectedRegime = inputs.selectedRegime
         )
     }
 }

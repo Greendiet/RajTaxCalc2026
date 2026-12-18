@@ -72,6 +72,7 @@ import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.importpdf.IfmsGa55aPdfParser
 import com.rajtax.calculator.importpdf.IfmsImportResult
 import com.rajtax.calculator.model.MasterData
+import com.rajtax.calculator.model.SelectedTaxRegime
 import com.rajtax.calculator.print.PdfReportGenerator
 import com.rajtax.calculator.print.ReportPrinter
 import com.rajtax.calculator.ui.TaxCalculatorViewModel
@@ -109,6 +110,7 @@ class MainActivity : ComponentActivity() {
                 val profiles by vm.profiles.collectAsState()
                 val currentBundle by vm.currentBundle.collectAsState()
                 val taxResult by vm.taxResult.collectAsState()
+                val taxComparison by vm.taxComparison.collectAsState()
                 val importNote by vm.lastImportNote.collectAsState()
                 val budgetConfig by vm.budgetConfig.collectAsState()
 
@@ -269,10 +271,18 @@ class MainActivity : ComponentActivity() {
                 ) { uri ->
                     val b = vm.currentBundle.value
                     val t = vm.taxResult.value
+                    val cmp = vm.taxComparison.value
                     if (uri != null && b != null && t != null) {
                         runCatching {
                             context.contentResolver.openOutputStream(uri, "wt")?.use { os ->
-                                PdfReportGenerator.writeCombinedPdf(b, t, os, vm.budgetConfig.value)
+                                PdfReportGenerator.writeCombinedPdf(
+                                    bundle = b,
+                                    tax = t,
+                                    out = os,
+                                    config = vm.budgetConfig.value,
+                                    oldTax = cmp?.oldRegime,
+                                    selectedRegime = cmp?.selectedRegime ?: SelectedTaxRegime.NEW
+                                )
                             }
                         }.onSuccess {
                             Toast.makeText(context, "PDF saved successfully!", Toast.LENGTH_SHORT).show()
@@ -459,7 +469,19 @@ class MainActivity : ComponentActivity() {
                     },
                     bottomBar = {
                         val t = taxResult
+                        val cmp = taxComparison
                         if (t != null && pagerState.currentPage in 1..3) {
+                            val activeLiability = if (cmp?.selectedRegime == SelectedTaxRegime.OLD) {
+                                cmp.oldRegime.totalTaxLiability
+                            } else {
+                                t.row31TotalTaxLiability
+                            }
+                            val activePayable = if (cmp?.selectedRegime == SelectedTaxRegime.OLD) {
+                                cmp.oldRegime.payableOrRefundable
+                            } else {
+                                t.payableOrRefundable
+                            }
+                            val activeRegimeTag = if (cmp?.selectedRegime == SelectedTaxRegime.OLD) "Old" else "New"
                             Surface(
                                 shadowElevation = 10.dp,
                                 color = Color.White,
@@ -487,16 +509,16 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("Tax Liability", fontSize = 10.sp, color = Color(0xFF64748B))
+                                        Text("Tax ($activeRegimeTag)", fontSize = 10.sp, color = Color(0xFF64748B))
                                         Text(
-                                            "₹${IndianFormat.format(t.row31TotalTaxLiability)}",
+                                            "₹${IndianFormat.format(activeLiability)}",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFF1D4ED8)
                                         )
                                     }
-                                    val isPayable = t.payableOrRefundable > 0L
-                                    val isRefundable = t.payableOrRefundable < 0L
+                                    val isPayable = activePayable > 0L
+                                    val isRefundable = activePayable < 0L
                                     val statusBg = if (isPayable) Color(0xFFFEF2F2) else Color(0xFFECFDF5)
                                     val statusBorder = if (isPayable) Color(0xFFFECACA) else Color(0xFFA7F3D0)
                                     val statusColor = if (isPayable) Color(0xFFC00000) else Color(0xFF047857)
@@ -506,9 +528,9 @@ class MainActivity : ComponentActivity() {
                                         else -> "Tax Nil • PDF →"
                                     }
                                     val statusAmt = if (isRefundable) {
-                                        "₹${IndianFormat.format(abs(t.payableOrRefundable))}"
+                                        "₹${IndianFormat.format(abs(activePayable))}"
                                     } else {
-                                        "₹${IndianFormat.format(t.payableOrRefundable)}"
+                                        "₹${IndianFormat.format(activePayable)}"
                                     }
                                     Surface(
                                         color = statusBg,
@@ -599,6 +621,8 @@ class MainActivity : ComponentActivity() {
                             3 -> if (bundle != null) {
                                 IncomeDeductionScreen(
                                     inputs = bundle.deductions,
+                                    rows = bundle.rows,
+                                    comparison = taxComparison,
                                     config = budgetConfig,
                                     onUpdate = { vm.updateDeductions(it) }
                                 )
@@ -608,12 +632,23 @@ class MainActivity : ComponentActivity() {
                                 TaxPreviewScreen(
                                     bundle = bundle,
                                     tax = taxResult!!,
+                                    comparison = taxComparison,
                                     config = budgetConfig,
+                                    onSelectRegime = { chosen ->
+                                        vm.updateDeductions(bundle.deductions.copy(selectedRegime = chosen))
+                                    },
                                     onOpenCombinedPdf = {
                                         val latestB = vm.currentBundle.value ?: bundle
                                         val latestT = vm.taxResult.value ?: taxResult!!
+                                        val cmp = vm.taxComparison.value
                                         ReportPrinter.openOrShareCombinedPdf(
-                                            this@MainActivity, latestB, latestT, budgetConfig, share = false
+                                            this@MainActivity,
+                                            latestB,
+                                            latestT,
+                                            budgetConfig,
+                                            share = false,
+                                            oldTax = cmp?.oldRegime,
+                                            selectedRegime = cmp?.selectedRegime ?: SelectedTaxRegime.NEW
                                         )
                                     },
                                     onSaveCombinedPdf = {
@@ -626,8 +661,15 @@ class MainActivity : ComponentActivity() {
                                     onShareCombinedPdf = {
                                         val latestB = vm.currentBundle.value ?: bundle
                                         val latestT = vm.taxResult.value ?: taxResult!!
+                                        val cmp = vm.taxComparison.value
                                         ReportPrinter.openOrShareCombinedPdf(
-                                            this@MainActivity, latestB, latestT, budgetConfig, share = true
+                                            this@MainActivity,
+                                            latestB,
+                                            latestT,
+                                            budgetConfig,
+                                            share = true,
+                                            oldTax = cmp?.oldRegime,
+                                            selectedRegime = cmp?.selectedRegime ?: SelectedTaxRegime.NEW
                                         )
                                     },
                                     onPrintGa55a = {
@@ -637,7 +679,15 @@ class MainActivity : ComponentActivity() {
                                     onPrintTaxSheet = {
                                         val latestB = vm.currentBundle.value ?: bundle
                                         val latestT = vm.taxResult.value ?: taxResult!!
-                                        ReportPrinter.printTaxNewRegime(this@MainActivity, latestB, latestT, budgetConfig)
+                                        val cmp = vm.taxComparison.value
+                                        ReportPrinter.printTaxNewRegime(
+                                            this@MainActivity,
+                                            latestB,
+                                            latestT,
+                                            budgetConfig,
+                                            oldTax = cmp?.oldRegime,
+                                            selectedRegime = cmp?.selectedRegime ?: SelectedTaxRegime.NEW
+                                        )
                                     }
                                 )
                             } else EmptySelectionPrompt()

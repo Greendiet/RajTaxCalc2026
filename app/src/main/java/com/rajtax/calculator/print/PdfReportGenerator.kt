@@ -11,6 +11,9 @@ import android.text.TextPaint
 import com.rajtax.calculator.data.EmployeeProfileBundle
 import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.model.BudgetConfig
+import com.rajtax.calculator.model.OldRegimeAgeCategory
+import com.rajtax.calculator.model.OldRegimeComputationResult
+import com.rajtax.calculator.model.SelectedTaxRegime
 import com.rajtax.calculator.model.TaxComputationResult
 import java.io.OutputStream
 
@@ -68,7 +71,9 @@ object PdfReportGenerator {
         bundle: EmployeeProfileBundle,
         tax: TaxComputationResult,
         out: OutputStream,
-        config: BudgetConfig = BudgetConfig.default()
+        config: BudgetConfig = BudgetConfig.default(),
+        oldTax: OldRegimeComputationResult? = null,
+        selectedRegime: SelectedTaxRegime = SelectedTaxRegime.NEW
     ) {
         val doc = PdfDocument()
 
@@ -79,7 +84,11 @@ object PdfReportGenerator {
 
         val p2Info = PdfDocument.PageInfo.Builder(A4_SHORT, A4_LONG, 2).create()
         val p2 = doc.startPage(p2Info)
-        drawTaxNewRegimePage(p2.canvas, bundle, tax, config)
+        if (selectedRegime == SelectedTaxRegime.OLD && oldTax != null) {
+            drawTaxOldRegimePage(p2.canvas, bundle, oldTax, config)
+        } else {
+            drawTaxNewRegimePage(p2.canvas, bundle, tax, config)
+        }
         doc.finishPage(p2)
 
         doc.writeTo(out)
@@ -595,6 +604,177 @@ object PdfReportGenerator {
         drawSingleLineFitCenter(canvas, "(${m.ddoName})", leftX + totalW * 0.5f, sigY + 12f, totalW * 0.5f, 12f, 8.8f, COLOR_BLACK, bold = true)
 
         // Disclaimer box
+        val discTop = sigY + 28f
+        val discH = 31f
+        canvas.drawRect(leftX, discTop, leftX + totalW, discTop + discH, bgPaint)
+        canvas.drawRect(leftX, discTop, leftX + totalW, discTop + discH, thinBorder)
+        drawMultilineCenter(
+            canvas,
+            "यह गणना पत्रक राजस्थान के शिक्षकों की उपयोगिता के लिए तैयार किया गया है। संकलन एवं गणना में पूर्ण सावधानी रखी गई है। फिर भी त्रुटि / किसी भी प्रकार की विभिन्नता की स्थिति में आयकर विभाग के नियम ही मान्य हैं।",
+            leftX + 6f,
+            discTop,
+            totalW - 12f,
+            discH,
+            8.0f,
+            COLOR_BLACK,
+            bold = true
+        )
+    }
+
+    fun drawTaxOldRegimePage(
+        canvas: Canvas,
+        bundle: EmployeeProfileBundle,
+        o: OldRegimeComputationResult,
+        config: BudgetConfig = BudgetConfig.default()
+    ) {
+        canvas.drawColor(Color.WHITE)
+        val m = bundle.master
+        val fmt = IndianFormat::format
+
+        val leftX = 20f
+        val totalW = A4_SHORT - 40f // 555 pt
+
+        drawSingleLineFitCenter(canvas, "Office of the ${m.officeName}", leftX, 11f, totalW, 15f, 12.2f, COLOR_MAROON, bold = true)
+        drawSingleLineFitCenter(canvas, "आयकर गणना प्रपत्र वित्तीय वर्ष : ${config.fyLabel}", leftX, 27f, totalW, 18f, 14.5f, COLOR_PURPLE, bold = true)
+        drawSingleLineFitCenter(canvas, "Old Tax Regime (${o.ageCategory.labelHi})", leftX, 44f, totalW, 13f, 10.8f, 0xFF92400E.toInt(), bold = true)
+
+        val colSnW = 26f
+        val colDescW = 371f
+        val colMidW = 76f
+        val colAmtW = 82f
+
+        val thinBorder = Paint().apply {
+            color = 0xFF334155.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 0.75f
+        }
+        val thickBorder = Paint().apply {
+            color = COLOR_BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = 1.4f
+        }
+        val bgPaint = Paint().apply {
+            color = COLOR_HDR_BG
+            style = Paint.Style.FILL
+        }
+        val subtotalBg = Paint().apply {
+            color = COLOR_SUBTOTAL_BG
+            style = Paint.Style.FILL
+        }
+        val zebraBg = Paint().apply {
+            color = COLOR_ZEBRA_BG
+            style = Paint.Style.FILL
+        }
+
+        var y = 59f
+        val r1H = 21f
+        val postFull = if (m.payLevel.isNotBlank()) "${m.employeePost} (${m.payLevel})" else m.employeePost
+        val r1Widths = floatArrayOf(colSnW, 74f, 152f, 30f, 134f, 35f, 104f)
+        val r1Texts = listOf("1", "नाम कर्मचारी :", m.employeeName, "पद :", postFull, "PAN :", m.pan)
+        val r1Colors = listOf(COLOR_BLACK, COLOR_BLACK, COLOR_BLUE, COLOR_BLACK, COLOR_BLUE, COLOR_BLACK, COLOR_LINK_BLUE)
+        canvas.drawRect(leftX, y, leftX + totalW, y + r1H, bgPaint)
+        var rx = leftX
+        r1Widths.forEachIndexed { idx, w ->
+            canvas.drawRect(rx, y, rx + w, y + r1H, thinBorder)
+            val alignLeft = idx == 2 || idx == 4 || idx == 1
+            if (alignLeft) {
+                drawSingleLineFitLeft(canvas, r1Texts[idx], rx + 4f, y, w - 8f, r1H, 9.2f, r1Colors[idx], true)
+            } else {
+                drawSingleLineFitCenter(canvas, r1Texts[idx], rx, y, w, r1H, 9.2f, r1Colors[idx], true)
+            }
+            rx += w
+        }
+        y += r1H
+
+        val exL = fmt(o.basicExemptionLimit)
+        val rowsList = listOf(
+            Triple("2", "आय : वित्तीय वर्ष ${config.fyLabel} में प्राप्त कुल वेतन (Gross Salary)", fmt(o.grossSalary)),
+            Triple("3a", "घटायें - HRA कर मुक्त छूट धारा 10(13A)", fmt(o.hraExemptionSec10_13A)),
+            Triple("3b", "घटायें - धारा 10(14) अन्य कर मुक्त भत्ते", fmt(o.otherExemptSec10_14)),
+            Triple("4", "स्टैण्डर्ड डिडक्शन धारा 16(ia) (अधिकतम 50,000)", fmt(o.stdDeductionSec16)),
+            Triple("5", "शुद्ध वेतन आय (2 - 3a - 3b - 4)", fmt(o.netSalaryIncome)),
+            Triple("6", "गृह सम्पति से शुद्ध आय (किराया - धारा 24(b) ब्याज ${fmt(o.homeLoan24bClaimed)})", fmt(o.housePropertyNetIncome)),
+            Triple("7", "अन्य आय (बचत ब्याज / FD / RD / अन्य)", fmt(o.otherIncome)),
+            Triple("8", "सकल कुल आय (Gross Total Income)", fmt(o.grossTotalIncome)),
+            Triple("9", "धारा 80C (GA55A ₹${fmt(o.ga55a80cSource)} + अतिरिक्त ₹${fmt(o.extra80cManual)}, अधिकतम 1,50,000)", fmt(o.sec80cEligible)),
+            Triple("10", "धारा 80CCD(1B) स्वैच्छिक NPS (अधिकतम 50,000)", fmt(o.sec80ccd1bEligible)),
+            Triple("11", "धारा 80CCD(2) नियोक्ता NPS अंशदान", fmt(o.sec80ccd2EmployerNps)),
+            Triple("12", "धारा 80D मेडिकल बीमा / स्वास्थ्य", fmt(o.sec80dEligible)),
+            Triple("13", "पारिवारिक पेंशन 57 (अधिकतम 15,000) व अन्य 80E/80G/80TTA/80U", fmt(o.familyPensionDedOld + o.otherChapter6A)),
+            Triple("14", "कुल Chapter VI-A कटौती (9 से 13)", fmt(o.totalChapter6ADeductions)),
+            Triple("15", "कर योग्य आय (8 - 14)", fmt(o.taxableIncomeRaw)),
+            Triple("16", "धारा 288A के अनुसार पूर्णांकित आय (10 के गुणक में)", fmt(o.roundedTaxableIncome288A)),
+            Triple("17", "पुरानी व्यवस्था स्लैब: ₹0 – ₹$exL (Nil)", "0"),
+            Triple(
+                "18",
+                if (o.basicExemptionLimit < 500_000L) "₹$exL – ₹5,00,000 (5%)" else "₹5,00,000 तक (अति-वरिष्ठ 0%)",
+                fmt(o.slab5PercentTax)
+            ),
+            Triple("19", "₹5,00,001 – ₹10,00,000 (20%)", fmt(o.slab20PercentTax)),
+            Triple("20", "₹10,00,000 से अधिक (30%)", fmt(o.slab30PercentTax)),
+            Triple("21", "योग आयकर", fmt(o.totalSlabTax)),
+            Triple("22", "छूट धारा 87A (₹5,00,000 तक कर योग्य आय पर अधिकतम 12,500)", fmt(o.rebate87A)),
+            Triple("23", "शेष आयकर (21 - 22)", fmt(o.balanceTax)),
+            Triple("24", "स्वास्थ्य एवं शिक्षा उपकर (${config.cessPercent}%)", fmt(o.cess4Percent)),
+            Triple("25", "कुल आयकर (23 + 24)", fmt(o.totalTaxWithCess)),
+            Triple("26", "घटाइये :- धारा 89 के तहत राहत", fmt(o.reliefSec89)),
+            Triple("27", "कुल आयकर देयता (Total Tax Liability)", fmt(o.totalTaxLiability)),
+            Triple("28", "कुल आयकर जमा (वेतन TDS + अग्रिम कर)", fmt(o.totalTaxDeposited))
+        )
+
+        val rowH = 19.5f
+        val xDesc = leftX + colSnW
+        val xAmt = xDesc + colDescW + colMidW
+        val amtColW = colAmtW
+        val milestoneSns = setOf("5", "8", "14", "15", "16", "21", "23", "25", "27", "28")
+
+        rowsList.forEachIndexed { i, (sn, desc, amt) ->
+            val isMilestone = sn in milestoneSns
+            if (isMilestone) {
+                canvas.drawRect(leftX, y, leftX + totalW, y + rowH, subtotalBg)
+            } else if (i % 2 == 1) {
+                canvas.drawRect(leftX, y, leftX + totalW, y + rowH, zebraBg)
+            }
+            canvas.drawRect(leftX, y, leftX + colSnW, y + rowH, thinBorder)
+            drawSingleLineFitCenter(canvas, sn, leftX, y, colSnW, rowH, 8.6f, COLOR_BLACK, true)
+
+            canvas.drawRect(xDesc, y, xAmt, y + rowH, thinBorder)
+            val dColor = when {
+                sn in setOf("15", "16", "21", "23", "25", "27") -> COLOR_MAROON
+                isMilestone -> COLOR_BLUE
+                else -> COLOR_NAVY
+            }
+            drawSingleLineFitLeft(canvas, desc, xDesc + 5f, y, (xAmt - xDesc) - 10f, rowH, 8.9f, dColor, isMilestone)
+
+            canvas.drawRect(xAmt, y, leftX + totalW, y + rowH, thinBorder)
+            val aColor = if (sn == "28") COLOR_TAX_BLUE else dColor
+            drawSingleLineFitRight(canvas, amt, xAmt + 4f, y, amtColW - 10f, rowH, 9.2f, aColor, true)
+            y += rowH
+        }
+
+        val payH = 22f
+        val isPayable = o.payableOrRefundable > 0L
+        val finalRowBg = Paint().apply {
+            color = if (isPayable) COLOR_PAY_BG else COLOR_REFUND_BG
+            style = Paint.Style.FILL
+        }
+        val finalTextColor = if (isPayable) COLOR_MAROON else COLOR_GREEN
+        canvas.drawRect(leftX, y, leftX + totalW, y + payH, finalRowBg)
+        canvas.drawRect(leftX, y, xAmt, y + payH, thickBorder)
+        drawSingleLineFitRight(canvas, o.payableLabel, leftX + 6f, y, (xAmt - leftX) - 12f, payH, 10.2f, finalTextColor, true)
+        canvas.drawRect(xAmt, y, leftX + totalW, y + payH, thickBorder)
+        drawSingleLineFitRight(canvas, fmt(o.payableOrRefundable), xAmt + 4f, y, amtColW - 10f, payH, 10.5f, finalTextColor, true)
+        y += payH
+
+        canvas.drawRect(leftX, 59f, leftX + totalW, y, thickBorder)
+
+        val sigY = y + 34f
+        drawSingleLineFitCenter(canvas, "Signature of Employee", leftX, sigY, totalW * 0.5f, 12f, 9.8f, COLOR_LINK_BLUE, true)
+        drawSingleLineFitCenter(canvas, "(${m.employeeName})", leftX, sigY + 12f, totalW * 0.5f, 12f, 8.8f, COLOR_BLACK, true)
+
+        drawSingleLineFitCenter(canvas, "Signature of DDO", leftX + totalW * 0.5f, sigY, totalW * 0.5f, 12f, 9.8f, COLOR_LINK_BLUE, true)
+        drawSingleLineFitCenter(canvas, "(${m.ddoName})", leftX + totalW * 0.5f, sigY + 12f, totalW * 0.5f, 12f, 8.8f, COLOR_BLACK, true)
+
         val discTop = sigY + 28f
         val discH = 31f
         canvas.drawRect(leftX, discTop, leftX + totalW, discTop + discH, bgPaint)

@@ -15,6 +15,8 @@ import android.print.PrintManager
 import androidx.core.content.FileProvider
 import com.rajtax.calculator.data.EmployeeProfileBundle
 import com.rajtax.calculator.model.BudgetConfig
+import com.rajtax.calculator.model.OldRegimeComputationResult
+import com.rajtax.calculator.model.SelectedTaxRegime
 import com.rajtax.calculator.model.TaxComputationResult
 import java.io.File
 import java.io.FileOutputStream
@@ -26,7 +28,9 @@ object ReportPrinter {
         bundle: EmployeeProfileBundle,
         tax: TaxComputationResult,
         config: BudgetConfig = BudgetConfig.default(),
-        share: Boolean = false
+        share: Boolean = false,
+        oldTax: OldRegimeComputationResult? = null,
+        selectedRegime: SelectedTaxRegime = SelectedTaxRegime.NEW
     ) {
         val dir = File(activity.cacheDir, "pdfs").apply {
             mkdirs()
@@ -35,9 +39,10 @@ object ReportPrinter {
         val safeName = bundle.master.employeeName.ifBlank { "Employee" }
             .replace(Regex("[^A-Za-z0-9_]"), "_")
         val stamp = System.currentTimeMillis()
-        val outFile = File(dir, "GA55A_Tax_${safeName}_${config.fyFileSuffix}_${stamp}.pdf")
+        val regimeTag = if (selectedRegime == SelectedTaxRegime.OLD) "OldRegime" else "NewRegime"
+        val outFile = File(dir, "GA55A_Tax_${regimeTag}_${safeName}_${config.fyFileSuffix}_${stamp}.pdf")
         FileOutputStream(outFile).use { fos ->
-            PdfReportGenerator.writeCombinedPdf(bundle, tax, fos, config)
+            PdfReportGenerator.writeCombinedPdf(bundle, tax, fos, config, oldTax, selectedRegime)
         }
         val uri = FileProvider.getUriForFile(
             activity,
@@ -87,10 +92,13 @@ object ReportPrinter {
         activity: Activity,
         bundle: EmployeeProfileBundle,
         tax: TaxComputationResult,
-        config: BudgetConfig = BudgetConfig.default()
+        config: BudgetConfig = BudgetConfig.default(),
+        oldTax: OldRegimeComputationResult? = null,
+        selectedRegime: SelectedTaxRegime = SelectedTaxRegime.NEW
     ) {
         val safeName = bundle.master.employeeName.ifBlank { "Employee" }.replace(" ", "_")
-        val jobName = "Tax_NewRegime_${safeName}_${config.fyFileSuffix}"
+        val regimeTag = if (selectedRegime == SelectedTaxRegime.OLD) "OldRegime" else "NewRegime"
+        val jobName = "Tax_${regimeTag}_${safeName}_${config.fyFileSuffix}"
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
         val attrs = PrintAttributes.Builder()
             .setMediaSize(PrintAttributes.MediaSize.ISO_A4.asPortrait())
@@ -103,7 +111,11 @@ object ReportPrinter {
                 1
             ).create()
             val page = doc.startPage(info)
-            PdfReportGenerator.drawTaxNewRegimePage(page.canvas, bundle, tax, config)
+            if (selectedRegime == SelectedTaxRegime.OLD && oldTax != null) {
+                PdfReportGenerator.drawTaxOldRegimePage(page.canvas, bundle, oldTax, config)
+            } else {
+                PdfReportGenerator.drawTaxNewRegimePage(page.canvas, bundle, tax, config)
+            }
             doc.finishPage(page)
         }, attrs)
     }

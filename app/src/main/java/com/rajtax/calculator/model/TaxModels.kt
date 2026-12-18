@@ -80,8 +80,19 @@ data class Ga55aHeadings(
     val other2Title: String = "Other 2"
 )
 
+enum class SelectedTaxRegime(val titleHi: String) {
+    NEW("नई कर व्यवस्था (New Regime)"),
+    OLD("पुरानी कर व्यवस्था (Old Regime)")
+}
+
+enum class OldRegimeAgeCategory(val labelHi: String, val basicExemptionLimit: Long) {
+    UNDER_60("< 60 वर्ष (सामान्य)", 250_000L),
+    SENIOR_60_80("60–79 वर्ष (वरिष्ठ नागरिक)", 300_000L),
+    SUPER_SENIOR_80_PLUS("80+ वर्ष (अति-वरिष्ठ)", 500_000L)
+}
+
 data class IncomeDeductionInputs(
-    val standardDeduction: Long = 75000L, // 0, 50000, 75000
+    val standardDeduction: Long = 75000L, // 0, 50000, 75000 (New Regime)
     val exemptAllowancesSec10_14: Long = 0L,
     val npsEmployerSec80CCD2: Long = 0L,
     val familyPensionSec57: Long = 0L,
@@ -89,7 +100,19 @@ data class IncomeDeductionInputs(
     val housePropertyIncome: Long = 0L,
     val otherIncome: Long = 0L,
     val reliefSec89: Long = 0L,
-    val advanceTaxOtherTds: Long = 0L
+    val advanceTaxOtherTds: Long = 0L,
+    // Old Tax Regime parameters (FY 2026-27 / AY 2027-28)
+    val selectedRegime: SelectedTaxRegime = SelectedTaxRegime.NEW,
+    val ageCategory: OldRegimeAgeCategory = OldRegimeAgeCategory.UNDER_60,
+    val oldStdDeduction: Long = 50000L, // Sec 16(ia) max ₹50,000 in Old Regime
+    val oldAnnualRentPaid: Long = 0L, // Auto-calculates Sec 10(13A) HRA exemption if > 0
+    val oldIsMetroCity: Boolean = false,
+    val oldSec10_13aHraExempt: Long = 0L, // Direct HRA exemption override if > 0
+    val oldHomeLoanInterest24b: Long = 0L, // Sec 24(b) up to ₹2,00,000 (Self-Occupied)
+    val oldExtra80C: Long = 0L, // Extra 80C (PPF/NSC/ELSS/Tuition/HL Principal) added to GA55A GPF+SI+LIC+GIS
+    val oldSec80CCD1B: Long = 0L, // Voluntary NPS up to ₹50,000 over & above 80C
+    val oldSec80D: Long = 0L, // Medical Insurance / Health (80D)
+    val oldOtherChapter6A: Long = 0L // 80E, 80G, 80TTA/80TTB, 80DD, 80U etc.
 )
 
 data class TaxComputationResult(
@@ -131,3 +154,57 @@ data class TaxComputationResult(
     val payableOrRefundable: Long, // positive = Payable, negative = Refundable
     val payableLabel: String
 )
+
+data class OldRegimeComputationResult(
+    val ageCategory: OldRegimeAgeCategory,
+    val basicExemptionLimit: Long,
+    val grossSalary: Long,
+    val hraExemptionSec10_13A: Long,
+    val otherExemptSec10_14: Long,
+    val totalExemptionsSec10: Long,
+    val balanceSalaryAfterSec10: Long,
+    val stdDeductionSec16: Long,
+    val netSalaryIncome: Long,
+    val housePropertyNetIncome: Long, // (housePropertyIncome - homeLoan24b up to 2L)
+    val homeLoan24bClaimed: Long,
+    val otherIncome: Long,
+    val grossTotalIncome: Long,
+    val ga55a80cSource: Long, // Auto GPF + SI + LIC + GIS from GA55A
+    val extra80cManual: Long,
+    val sec80cEligible: Long, // Capped ₹1,50,000
+    val sec80ccd1bEligible: Long, // Capped ₹50,000
+    val sec80ccd2EmployerNps: Long, // Allowed in both regimes
+    val sec80dEligible: Long,
+    val familyPensionDedOld: Long, // Max ₹15,000
+    val otherChapter6A: Long,
+    val totalChapter6ADeductions: Long,
+    val taxableIncomeRaw: Long,
+    val roundedTaxableIncome288A: Long,
+    val slab0ToExemptionTax: Long, // always 0
+    val slab5PercentTax: Long,
+    val slab20PercentTax: Long,
+    val slab30PercentTax: Long,
+    val totalSlabTax: Long,
+    val rebate87A: Long, // up to ₹12,500 strictly if rounded <= ₹5,00,000 (no marginal relief)
+    val balanceTax: Long,
+    val cess4Percent: Long,
+    val totalTaxWithCess: Long,
+    val reliefSec89: Long,
+    val totalTaxLiability: Long,
+    val totalTaxDeposited: Long,
+    val payableOrRefundable: Long,
+    val payableLabel: String
+)
+
+data class TaxComparisonSummary(
+    val newRegime: TaxComputationResult,
+    val oldRegime: OldRegimeComputationResult,
+    val selectedRegime: SelectedTaxRegime
+) {
+    val newLiability: Long get() = newRegime.row31TotalTaxLiability
+    val oldLiability: Long get() = oldRegime.totalTaxLiability
+    val recommendedRegime: SelectedTaxRegime
+        get() = if (newLiability <= oldLiability) SelectedTaxRegime.NEW else SelectedTaxRegime.OLD
+    val savingsAmount: Long
+        get() = kotlin.math.abs(newLiability - oldLiability)
+}

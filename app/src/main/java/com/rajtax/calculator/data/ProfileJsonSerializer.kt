@@ -4,6 +4,8 @@ import com.rajtax.calculator.model.Ga55aHeadings
 import com.rajtax.calculator.model.Ga55aRow
 import com.rajtax.calculator.model.IncomeDeductionInputs
 import com.rajtax.calculator.model.MasterData
+import com.rajtax.calculator.model.OldRegimeAgeCategory
+import com.rajtax.calculator.model.SelectedTaxRegime
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -71,6 +73,17 @@ object ProfileJsonSerializer {
             put("otherIncome", d.otherIncome)
             put("reliefSec89", d.reliefSec89)
             put("advanceTaxOtherTds", d.advanceTaxOtherTds)
+            put("selectedRegime", d.selectedRegime.name)
+            put("ageCategory", d.ageCategory.name)
+            put("oldStdDeduction", d.oldStdDeduction)
+            put("oldAnnualRentPaid", d.oldAnnualRentPaid)
+            put("oldIsMetroCity", d.oldIsMetroCity)
+            put("oldSec10_13aHraExempt", d.oldSec10_13aHraExempt)
+            put("oldHomeLoanInterest24b", d.oldHomeLoanInterest24b)
+            put("oldExtra80C", d.oldExtra80C)
+            put("oldSec80CCD1B", d.oldSec80CCD1B)
+            put("oldSec80D", d.oldSec80D)
+            put("oldOtherChapter6A", d.oldOtherChapter6A)
         })
         val rowsArr = JSONArray()
         bundle.rows.forEach { r ->
@@ -164,7 +177,22 @@ object ProfileJsonSerializer {
                 housePropertyIncome = dObj.optLong("housePropertyIncome", 0L),
                 otherIncome = dObj.optLong("otherIncome", 0L),
                 reliefSec89 = dObj.optLong("reliefSec89", 0L),
-                advanceTaxOtherTds = dObj.optLong("advanceTaxOtherTds", 0L)
+                advanceTaxOtherTds = dObj.optLong("advanceTaxOtherTds", 0L),
+                selectedRegime = runCatching {
+                    SelectedTaxRegime.valueOf(dObj.optString("selectedRegime", SelectedTaxRegime.NEW.name))
+                }.getOrDefault(SelectedTaxRegime.NEW),
+                ageCategory = runCatching {
+                    OldRegimeAgeCategory.valueOf(dObj.optString("ageCategory", OldRegimeAgeCategory.UNDER_60.name))
+                }.getOrDefault(OldRegimeAgeCategory.UNDER_60),
+                oldStdDeduction = dObj.optLong("oldStdDeduction", 50000L),
+                oldAnnualRentPaid = dObj.optLong("oldAnnualRentPaid", 0L),
+                oldIsMetroCity = dObj.optBoolean("oldIsMetroCity", false),
+                oldSec10_13aHraExempt = dObj.optLong("oldSec10_13aHraExempt", 0L),
+                oldHomeLoanInterest24b = dObj.optLong("oldHomeLoanInterest24b", 0L),
+                oldExtra80C = dObj.optLong("oldExtra80C", 0L),
+                oldSec80CCD1B = dObj.optLong("oldSec80CCD1B", 0L),
+                oldSec80D = dObj.optLong("oldSec80D", 0L),
+                oldOtherChapter6A = dObj.optLong("oldOtherChapter6A", 0L)
             )
         } else IncomeDeductionInputs()
 

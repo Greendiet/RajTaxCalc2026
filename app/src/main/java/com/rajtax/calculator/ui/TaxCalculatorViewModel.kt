@@ -16,6 +16,7 @@ import com.rajtax.calculator.model.Ga55aHeadings
 import com.rajtax.calculator.model.Ga55aRow
 import com.rajtax.calculator.model.IncomeDeductionInputs
 import com.rajtax.calculator.model.MasterData
+import com.rajtax.calculator.model.TaxComparisonSummary
 import com.rajtax.calculator.model.TaxComputationResult
 import com.rajtax.calculator.ui.screens.AutoFillDiffNote
 import com.rajtax.calculator.ui.screens.StructuredNoteData
@@ -53,6 +54,9 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
 
     private val _taxResult = MutableStateFlow<TaxComputationResult?>(null)
     val taxResult: StateFlow<TaxComputationResult?> = _taxResult.asStateFlow()
+
+    private val _taxComparison = MutableStateFlow<TaxComparisonSummary?>(null)
+    val taxComparison: StateFlow<TaxComparisonSummary?> = _taxComparison.asStateFlow()
 
     private val _lastImportNote = MutableStateFlow<StructuredNoteData?>(null)
     val lastImportNote: StateFlow<StructuredNoteData?> = _lastImportNote.asStateFlow()
@@ -99,7 +103,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
         val normalized = bundle.copy(rows = rows)
         currentFromIfmsPdf = bundle.master.importedFromPdf
         _currentBundle.value = normalized
-        _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(rows, normalized.deductions, cfg)
+        recomputeTaxes(normalized, cfg)
     }
 
     fun createNewEmployee() {
@@ -366,20 +370,12 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
                         updatedAt = System.currentTimeMillis()
                     )
                     _currentBundle.value = updatedCur
-                    _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(
-                        updatedCur.rows,
-                        updatedCur.deductions,
-                        newConfig
-                    )
+                    recomputeTaxes(updatedCur, newConfig)
                 }
             }
         } else {
             _currentBundle.value?.let { cur ->
-                _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(
-                    cur.rows,
-                    cur.deductions,
-                    newConfig
-                )
+                recomputeTaxes(cur, newConfig)
             }
         }
     }
@@ -388,11 +384,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
         val defaults = configRepo.resetConfig()
         _budgetConfig.value = defaults
         _currentBundle.value?.let { cur ->
-            _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(
-                cur.rows,
-                cur.deductions,
-                defaults
-            )
+            recomputeTaxes(cur, defaults)
         }
         return defaults
     }
@@ -407,14 +399,16 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
         }.getOrDefault(false)
     }
 
+    private fun recomputeTaxes(bundle: EmployeeProfileBundle, cfg: BudgetConfig) {
+        val comparison = TaxCalculationEngine.calculateComparison(bundle.rows, bundle.deductions, cfg)
+        _taxResult.value = comparison.newRegime
+        _taxComparison.value = comparison
+    }
+
     private fun persistAndEmit(updated: EmployeeProfileBundle) {
         val stamped = updated.copy(updatedAt = System.currentTimeMillis())
         _currentBundle.value = stamped
-        _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(
-            stamped.rows,
-            stamped.deductions,
-            _budgetConfig.value
-        )
+        recomputeTaxes(stamped, _budgetConfig.value)
         viewModelScope.launch {
             val id = saveBundleToDb(stamped)
             if (stamped.id == 0L) {

@@ -2,6 +2,7 @@ package com.rajtax.calculator.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.SaveAlt
@@ -35,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -43,7 +46,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rajtax.calculator.data.EmployeeProfileBundle
 import com.rajtax.calculator.engine.IndianFormat
+import com.rajtax.calculator.engine.TaxCalculationEngine
 import com.rajtax.calculator.model.BudgetConfig
+import com.rajtax.calculator.model.OldRegimeAgeCategory
+import com.rajtax.calculator.model.OldRegimeComputationResult
+import com.rajtax.calculator.model.SelectedTaxRegime
+import com.rajtax.calculator.model.TaxComparisonSummary
 import com.rajtax.calculator.model.TaxComputationResult
 import kotlin.math.abs
 
@@ -51,7 +59,9 @@ import kotlin.math.abs
 fun TaxPreviewScreen(
     bundle: EmployeeProfileBundle,
     tax: TaxComputationResult,
+    comparison: TaxComparisonSummary? = null,
     config: BudgetConfig = BudgetConfig.default(),
+    onSelectRegime: (SelectedTaxRegime) -> Unit = {},
     onOpenCombinedPdf: () -> Unit,
     onSaveCombinedPdf: () -> Unit,
     onShareCombinedPdf: () -> Unit,
@@ -60,8 +70,42 @@ fun TaxPreviewScreen(
 ) {
     val fmt = IndianFormat::format
     val slabDescs = config.slabDescriptions(fmt)
-    val isPayable = tax.payableOrRefundable > 0L
-    val isRefundable = tax.payableOrRefundable < 0L
+
+    val effectiveComparison = comparison ?: TaxCalculationEngine.calculateComparison(
+        bundle.rows,
+        bundle.deductions,
+        config
+    )
+    val selectedRegime = effectiveComparison.selectedRegime
+    val oldTax = effectiveComparison.oldRegime
+    val activePayable = if (selectedRegime == SelectedTaxRegime.NEW) {
+        tax.payableOrRefundable
+    } else {
+        oldTax.payableOrRefundable
+    }
+    val activePayableLabel = if (selectedRegime == SelectedTaxRegime.NEW) {
+        tax.payableLabel
+    } else {
+        oldTax.payableLabel
+    }
+    val activeLiability = if (selectedRegime == SelectedTaxRegime.NEW) {
+        tax.row31TotalTaxLiability
+    } else {
+        oldTax.totalTaxLiability
+    }
+    val activeDeposited = if (selectedRegime == SelectedTaxRegime.NEW) {
+        tax.row39TotalTaxDeposited
+    } else {
+        oldTax.totalTaxDeposited
+    }
+    val activeGross = if (selectedRegime == SelectedTaxRegime.NEW) {
+        tax.row2GrossSalary
+    } else {
+        oldTax.grossSalary
+    }
+
+    val isPayable = activePayable > 0L
+    val isRefundable = activePayable < 0L
     val heroGradient = when {
         isPayable -> listOf(Color(0xFF991B1B), Color(0xFFC00000))
         isRefundable -> listOf(Color(0xFF065F46), Color(0xFF059669))
@@ -82,6 +126,65 @@ fun TaxPreviewScreen(
             .verticalScroll(rememberScrollState())
             .padding(12.dp)
     ) {
+        // Offline Best Choice Recommendation Banner (Screenshot 2 inspired)
+        Surface(
+            color = Color(0xFFECFDF5),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.2.dp, Color(0xFF6EE7B7)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            val recTitle = if (effectiveComparison.recommendedRegime == SelectedTaxRegime.NEW) {
+                "New Tax Regime (Sec 115BAC)"
+            } else {
+                "Old Tax Regime (80C / HRA / 80D)"
+            }
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Text(
+                    text = if (effectiveComparison.savingsAmount == 0L) {
+                        "दोनों कर व्यवस्थाओं में कुल देय टैक्स समान (₹${fmt(effectiveComparison.newLiability)}) है।"
+                    } else {
+                        "ऑफलाइन अनुशंसा: $recTitle चुनने पर आपकी ₹${fmt(effectiveComparison.savingsAmount)} की कर बचत होती है!"
+                    },
+                    color = Color(0xFF065F46),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.5.sp
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Side-by-Side Selectable Comparison Cards (New Regime vs Old Regime)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            RegimeCompareCard(
+                title = "New Regime",
+                subtitle = "Sec 115BAC",
+                isSelected = selectedRegime == SelectedTaxRegime.NEW,
+                isBestChoice = effectiveComparison.recommendedRegime == SelectedTaxRegime.NEW && effectiveComparison.savingsAmount > 0L,
+                totalIncome = "₹${fmt(tax.row4Balance + tax.row13TotalOtherIncome)}",
+                taxableIncome = "₹${fmt(tax.row15RoundedIncome288A)}",
+                netTax = "₹${fmt(tax.row31TotalTaxLiability)}",
+                onClick = { onSelectRegime(SelectedTaxRegime.NEW) },
+                modifier = Modifier.weight(1f)
+            )
+            RegimeCompareCard(
+                title = "Old Regime",
+                subtitle = "80C / HRA / 80D",
+                isSelected = selectedRegime == SelectedTaxRegime.OLD,
+                isBestChoice = effectiveComparison.recommendedRegime == SelectedTaxRegime.OLD && effectiveComparison.savingsAmount > 0L,
+                totalIncome = "₹${fmt(oldTax.grossTotalIncome + oldTax.stdDeductionSec16)}",
+                taxableIncome = "₹${fmt(oldTax.roundedTaxableIncome288A)}",
+                netTax = "₹${fmt(oldTax.totalTaxLiability)}",
+                onClick = { onSelectRegime(SelectedTaxRegime.OLD) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
         // Modern Tax Summary Hero Card
         Card(
             shape = RoundedCornerShape(20.dp),
@@ -104,7 +207,7 @@ fun TaxPreviewScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = tax.payableLabel,
+                                text = activePayableLabel,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White.copy(alpha = 0.92f),
                                 fontSize = 12.5.sp,
@@ -126,16 +229,16 @@ fun TaxPreviewScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = if (isRefundable) {
-                                "₹ ${fmt(abs(tax.payableOrRefundable))} (Refund)"
+                                "₹ ${fmt(abs(activePayable))} (Refund)"
                             } else {
-                                "₹ ${fmt(tax.payableOrRefundable)}"
+                                "₹ ${fmt(activePayable)}"
                             },
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White,
                             fontSize = 27.sp
                         )
                         if (isPayable) {
-                            val perMonth3 = (tax.payableOrRefundable + 2L) / 3L
+                            val perMonth3 = (activePayable + 2L) / 3L
                             Text(
                                 text = "सुझाव: शेष 3 माह (दिस–फर) में ~₹${fmt(perMonth3)}/माह TDS समायोजित कर सकते हैं",
                                 color = Color.White.copy(alpha = 0.9f),
@@ -144,7 +247,7 @@ fun TaxPreviewScreen(
                             )
                         } else if (isRefundable) {
                             Text(
-                                text = "अतिरिक्त ₹${fmt(abs(tax.payableOrRefundable))} टैक्स पहले ही कट चुका है — ITR में रिफंड मिलेगा ✅",
+                                text = "अतिरिक्त ₹${fmt(abs(activePayable))} टैक्स पहले ही कट चुका है — ITR में रिफंड मिलेगा ✅",
                                 color = Color.White.copy(alpha = 0.92f),
                                 fontSize = 11.sp,
                                 modifier = Modifier.padding(top = 3.dp)
@@ -158,13 +261,14 @@ fun TaxPreviewScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        SummaryMiniBox("Gross Salary", "₹${fmt(tax.row2GrossSalary)}", Color(0xFF0F2D6B), Modifier.weight(1f))
-                        SummaryMiniBox("Tax Liability", "₹${fmt(tax.row31TotalTaxLiability)}", Color(0xFF1D4ED8), Modifier.weight(1f))
-                        SummaryMiniBox("TDS Paid", "₹${fmt(tax.row39TotalTaxDeposited)}", Color(0xFF047857), Modifier.weight(1f))
+                        SummaryMiniBox("Gross Salary", "₹${fmt(activeGross)}", Color(0xFF0F2D6B), Modifier.weight(1f))
+                        SummaryMiniBox("Tax Liability", "₹${fmt(activeLiability)}", Color(0xFF1D4ED8), Modifier.weight(1f))
+                        SummaryMiniBox("TDS Paid", "₹${fmt(activeDeposited)}", Color(0xFF047857), Modifier.weight(1f))
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
+                    val activeRegimeShort = if (selectedRegime == SelectedTaxRegime.NEW) "New Regime" else "Old Regime"
                     Button(
                         onClick = onOpenCombinedPdf,
                         shape = RoundedCornerShape(14.dp),
@@ -172,7 +276,7 @@ fun TaxPreviewScreen(
                         modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
                         Icon(Icons.Default.PictureAsPdf, contentDescription = null)
-                        Text(" Open A4 PDF (GA55A + Tax)", fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
+                        Text(" Open A4 PDF (GA55A + $activeRegimeShort)", fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -226,7 +330,7 @@ fun TaxPreviewScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Modern Ledger Card
+        // Modern Ledger Card (shows exact New Regime Row 1..39 or complete Old Regime ledger)
         Card(
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -244,7 +348,11 @@ fun TaxPreviewScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp)
                 )
                 Text(
-                    text = "आयकर गणना प्रपत्र वित्तीय वर्ष : ${config.fyLabel} (New Tax Regime)",
+                    text = if (selectedRegime == SelectedTaxRegime.NEW) {
+                        "आयकर गणना प्रपत्र वित्तीय वर्ष : ${config.fyLabel} (New Tax Regime)"
+                    } else {
+                        "आयकर गणना प्रपत्र वित्तीय वर्ष : ${config.fyLabel} (Old Tax Regime)"
+                    },
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF7030A0),
                     fontSize = 13.5.sp,
@@ -253,56 +361,360 @@ fun TaxPreviewScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
 
-                TaxRow("1", "नाम कर्मचारी : ${bundle.master.employeeName} | पद : ${bundle.master.employeePost} (${bundle.master.payLevel})", "PAN: ${bundle.master.pan}")
-                TaxRow("2", "आय : वित्तीय वर्ष ${config.fyLabel} में प्राप्त कुल वेतन", fmt(tax.row2GrossSalary))
-                TaxRow("3", "घटायें- धारा 10(14) कर मुक्त भत्ते", fmt(tax.row3ExemptSec10_14))
-                TaxRow("4", "शेष (2-3)", fmt(tax.row4Balance), bold = true)
-                TaxRow("5", "स्टैण्डर्ड डिडक्शन ${fmt(config.stdDeductionDefault)} (अधिकतम) धारा 16(ia)", fmt(tax.row5StdDeduction))
-                TaxRow("6", "एनपीएस में नियोक्ता अंशदान धारा 80CCD(2) upto ${config.npsMaxPercent}%", fmt(tax.row6NpsEmployer))
-                TaxRow("7", "पारिवारिक पेंशन मानक कटौती धारा 57 (अधिकतम ${fmt(config.familyPensionMaxLimit)})", fmt(tax.row7FamilyPensionDed))
-                TaxRow("8", "नई कर व्यवस्था के तहत कोई अन्य कटौती", fmt(tax.row8OtherDeduction))
-                TaxRow("9", "कुल कटौती (5 + 6 + 7 + 8)", fmt(tax.row9TotalDeduction), bold = true)
-                TaxRow("10", "शेष (4-9)", fmt(tax.row10Balance), bold = true)
-                TaxRow("11", "गृह सम्पति से आय", fmt(tax.row11HousePropertyIncome))
-                TaxRow("12", "अन्य आय (बचत ब्याज/FD/RD/MIS/अन्य)", fmt(tax.row12OtherIncome))
-                TaxRow("13", "योग (11+12)", fmt(tax.row13TotalOtherIncome), bold = true)
-                TaxRow("14", "कर योग्य आय (10 + 13)", fmt(tax.row14TaxableIncome), bold = true, color = Color(0xFFC00000))
-                TaxRow("15", "कुल आय को सम्पूर्ण करना (10 के गुणक में) धारा 288A", fmt(tax.row15RoundedIncome288A), bold = true, color = Color(0xFFC00000))
-                TaxRow("16-17", "नई कर व्यवस्था की स्लैब (For Individuals & HUFs)", "दर / राशि", bold = true)
-                TaxRow("18", "${slabDescs[0].first} (${slabDescs[0].second})", fmt(tax.slab0To4L))
-                TaxRow("19", "${slabDescs[1].first} (${slabDescs[1].second})", fmt(tax.slab4LTo8L))
-                TaxRow("20", "${slabDescs[2].first} (${slabDescs[2].second})", fmt(tax.slab8LTo12L))
-                TaxRow("21", "${slabDescs[3].first} (${slabDescs[3].second})", fmt(tax.slab12LTo16L))
-                TaxRow("22", "${slabDescs[4].first} (${slabDescs[4].second})", fmt(tax.slab16LTo20L))
-                TaxRow("23", "${slabDescs[5].first} (${slabDescs[5].second})", fmt(tax.slab20LTo24L))
-                TaxRow("24", "${slabDescs[6].first} (${slabDescs[6].second})", fmt(tax.slabAbove24L))
-                TaxRow("25", "योग आयकर", fmt(tax.row25TotalIncomeTax), bold = true, color = Color(0xFFC00000))
-                TaxRow("26", "छूट धारा 87(A) / Marginal Relief U/S 115BAC(1A)", fmt(tax.row26Rebate87AOrMarginalRelief))
-                TaxRow("27", "शेष आयकर (25-26)", fmt(tax.row27BalanceTax), bold = true, color = Color(0xFFC00000))
-                TaxRow("28", "आयकर पर उपकर (शिक्षा उपकर 2% + उच्च शिक्षा 2%) कुल ${config.cessPercent}%", fmt(tax.row28Cess4Percent))
-                TaxRow("29", "कुल आयकर (27 + 28)", fmt(tax.row29TotalTaxWithCess), bold = true, color = Color(0xFFC00000))
-                TaxRow("30", "घटाइये :- धारा 89 के तहत राहत", fmt(tax.row30ReliefSec89))
-                TaxRow("31", "कुल आयकर देयता (Total Income Tax Liability)", fmt(tax.row31TotalTaxLiability), bold = true, color = Color(0xFFC00000))
-                TaxRow("32", "वेतन बिल से आयकर कटौती का विवरण", "", bold = true)
-                TaxRow("33", "नवम्बर ${config.startYear} तक आयकर कटौती", fmt(tax.row33TdsUptoNov))
-                TaxRow("34", "दिसम्बर ${config.startYear} में आयकर कटौती", fmt(tax.row34TdsDec))
-                TaxRow("35", "जनवरी ${config.endYear} में आयकर कटौती", fmt(tax.row35TdsJan))
-                TaxRow("36", "फरवरी ${config.endYear} में आयकर कटौती", fmt(tax.row36TdsFeb))
-                TaxRow("37", "अन्य बिलों से आयकर कटौती (बोनस, एरियर, सरेण्डर आदि)", fmt(tax.row37TdsOtherBills))
-                TaxRow("38", "वेतन बिल के अतिरिक्त आयकर कटौती (अग्रिम कर आदि)", fmt(tax.row38TdsOtherThanSalary))
-                TaxRow("39", "कुल आयकर जमा (Total of 33 to 38)", fmt(tax.row39TotalTaxDeposited), bold = true, color = Color(0xFF0070C0))
-                TaxRow(
-                    sn = "Pay",
-                    label = tax.payableLabel,
-                    value = fmt(tax.payableOrRefundable),
-                    bold = true,
-                    color = statusRowColor,
-                    bgOverride = statusRowBg
-                )
+                if (selectedRegime == SelectedTaxRegime.NEW) {
+                    NewRegimeLedgerRows(
+                        bundle = bundle,
+                        tax = tax,
+                        config = config,
+                        slabDescs = slabDescs,
+                        statusRowColor = statusRowColor,
+                        statusRowBg = statusRowBg,
+                        fmt = fmt
+                    )
+                } else {
+                    OldRegimeLedgerRows(
+                        bundle = bundle,
+                        oldTax = oldTax,
+                        config = config,
+                        statusRowColor = statusRowColor,
+                        statusRowBg = statusRowBg,
+                        fmt = fmt
+                    )
+                }
             }
         }
 
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Verified Old Tax Regime Slab & Rules Reference Card (Screenshot 3 inspired)
+        OldRegimeSlabReferenceCard(
+            ageCategory = oldTax.ageCategory,
+            cessPercent = config.cessPercent,
+            fyLabel = config.fyLabel
+        )
+
         Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun NewRegimeLedgerRows(
+    bundle: EmployeeProfileBundle,
+    tax: TaxComputationResult,
+    config: BudgetConfig,
+    slabDescs: List<Pair<String, String>>,
+    statusRowColor: Color,
+    statusRowBg: Color,
+    fmt: (Long) -> String
+) {
+    TaxRow("1", "नाम कर्मचारी : ${bundle.master.employeeName} | पद : ${bundle.master.employeePost} (${bundle.master.payLevel})", "PAN: ${bundle.master.pan}")
+    TaxRow("2", "आय : वित्तीय वर्ष ${config.fyLabel} में प्राप्त कुल वेतन", fmt(tax.row2GrossSalary))
+    TaxRow("3", "घटायें- धारा 10(14) कर मुक्त भत्ते", fmt(tax.row3ExemptSec10_14))
+    TaxRow("4", "शेष (2-3)", fmt(tax.row4Balance), bold = true)
+    TaxRow("5", "स्टैण्डर्ड डिडक्शन ${fmt(config.stdDeductionDefault)} (अधिकतम) धारा 16(ia)", fmt(tax.row5StdDeduction))
+    TaxRow("6", "एनपीएस में नियोक्ता अंशदान धारा 80CCD(2) upto ${config.npsMaxPercent}%", fmt(tax.row6NpsEmployer))
+    TaxRow("7", "पारिवारिक पेंशन मानक कटौती धारा 57 (अधिकतम ${fmt(config.familyPensionMaxLimit)})", fmt(tax.row7FamilyPensionDed))
+    TaxRow("8", "नई कर व्यवस्था के तहत कोई अन्य कटौती", fmt(tax.row8OtherDeduction))
+    TaxRow("9", "कुल कटौती (5 + 6 + 7 + 8)", fmt(tax.row9TotalDeduction), bold = true)
+    TaxRow("10", "शेष (4-9)", fmt(tax.row10Balance), bold = true)
+    TaxRow("11", "गृह सम्पति से आय", fmt(tax.row11HousePropertyIncome))
+    TaxRow("12", "अन्य आय (बचत ब्याज/FD/RD/MIS/अन्य)", fmt(tax.row12OtherIncome))
+    TaxRow("13", "योग (11+12)", fmt(tax.row13TotalOtherIncome), bold = true)
+    TaxRow("14", "कर योग्य आय (10 + 13)", fmt(tax.row14TaxableIncome), bold = true, color = Color(0xFFC00000))
+    TaxRow("15", "कुल आय को सम्पूर्ण करना (10 के गुणक में) धारा 288A", fmt(tax.row15RoundedIncome288A), bold = true, color = Color(0xFFC00000))
+    TaxRow("16-17", "नई कर व्यवस्था की स्लैब (For Individuals & HUFs)", "दर / राशि", bold = true)
+    TaxRow("18", "${slabDescs[0].first} (${slabDescs[0].second})", fmt(tax.slab0To4L))
+    TaxRow("19", "${slabDescs[1].first} (${slabDescs[1].second})", fmt(tax.slab4LTo8L))
+    TaxRow("20", "${slabDescs[2].first} (${slabDescs[2].second})", fmt(tax.slab8LTo12L))
+    TaxRow("21", "${slabDescs[3].first} (${slabDescs[3].second})", fmt(tax.slab12LTo16L))
+    TaxRow("22", "${slabDescs[4].first} (${slabDescs[4].second})", fmt(tax.slab16LTo20L))
+    TaxRow("23", "${slabDescs[5].first} (${slabDescs[5].second})", fmt(tax.slab20LTo24L))
+    TaxRow("24", "${slabDescs[6].first} (${slabDescs[6].second})", fmt(tax.slabAbove24L))
+    TaxRow("25", "योग आयकर", fmt(tax.row25TotalIncomeTax), bold = true, color = Color(0xFFC00000))
+    TaxRow("26", "छूट धारा 87(A) / Marginal Relief U/S 115BAC(1A)", fmt(tax.row26Rebate87AOrMarginalRelief))
+    TaxRow("27", "शेष आयकर (25-26)", fmt(tax.row27BalanceTax), bold = true, color = Color(0xFFC00000))
+    TaxRow("28", "आयकर पर उपकर (शिक्षा उपकर 2% + उच्च शिक्षा 2%) कुल ${config.cessPercent}%", fmt(tax.row28Cess4Percent))
+    TaxRow("29", "कुल आयकर (27 + 28)", fmt(tax.row29TotalTaxWithCess), bold = true, color = Color(0xFFC00000))
+    TaxRow("30", "घटाइये :- धारा 89 के तहत राहत", fmt(tax.row30ReliefSec89))
+    TaxRow("31", "कुल आयकर देयता (Total Income Tax Liability)", fmt(tax.row31TotalTaxLiability), bold = true, color = Color(0xFFC00000))
+    TaxRow("32", "वेतन बिल से आयकर कटौती का विवरण", "", bold = true)
+    TaxRow("33", "नवम्बर ${config.startYear} तक आयकर कटौती", fmt(tax.row33TdsUptoNov))
+    TaxRow("34", "दिसम्बर ${config.startYear} में आयकर कटौती", fmt(tax.row34TdsDec))
+    TaxRow("35", "जनवरी ${config.endYear} में आयकर कटौती", fmt(tax.row35TdsJan))
+    TaxRow("36", "फरवरी ${config.endYear} में आयकर कटौती", fmt(tax.row36TdsFeb))
+    TaxRow("37", "अन्य बिलों से आयकर कटौती (बोनस, एरियर, सरेण्डर आदि)", fmt(tax.row37TdsOtherBills))
+    TaxRow("38", "वेतन बिल के अतिरिक्त आयकर कटौती (अग्रिम कर आदि)", fmt(tax.row38TdsOtherThanSalary))
+    TaxRow("39", "कुल आयकर जमा (Total of 33 to 38)", fmt(tax.row39TotalTaxDeposited), bold = true, color = Color(0xFF0070C0))
+    TaxRow(
+        sn = "Pay",
+        label = tax.payableLabel,
+        value = fmt(tax.payableOrRefundable),
+        bold = true,
+        color = statusRowColor,
+        bgOverride = statusRowBg
+    )
+}
+
+@Composable
+private fun OldRegimeLedgerRows(
+    bundle: EmployeeProfileBundle,
+    oldTax: OldRegimeComputationResult,
+    config: BudgetConfig,
+    statusRowColor: Color,
+    statusRowBg: Color,
+    fmt: (Long) -> String
+) {
+    val exL = fmt(oldTax.basicExemptionLimit)
+    TaxRow("1", "नाम कर्मचारी : ${bundle.master.employeeName} | आयु वर्ग: ${oldTax.ageCategory.labelHi}", "PAN: ${bundle.master.pan}")
+    TaxRow("2", "आय : वित्तीय वर्ष ${config.fyLabel} में प्राप्त कुल वेतन", fmt(oldTax.grossSalary))
+    TaxRow("3a", "घटायें - HRA कर मुक्त छूट धारा 10(13A)", fmt(oldTax.hraExemptionSec10_13A))
+    TaxRow("3b", "घटायें - धारा 10(14) अन्य कर मुक्त भत्ते", fmt(oldTax.otherExemptSec10_14))
+    TaxRow("4", "स्टैण्डर्ड डिडक्शन धारा 16(ia) (अधिकतम 50,000)", fmt(oldTax.stdDeductionSec16))
+    TaxRow("5", "शुद्ध वेतन आय (2 - 3a - 3b - 4)", fmt(oldTax.netSalaryIncome), bold = true)
+    TaxRow("6", "गृह सम्पति से शुद्ध आय (किराया - धारा 24(b) ब्याज ${fmt(oldTax.homeLoan24bClaimed)})", fmt(oldTax.housePropertyNetIncome))
+    TaxRow("7", "अन्य आय (बचत ब्याज / FD / RD / अन्य)", fmt(oldTax.otherIncome))
+    TaxRow("8", "सकल कुल आय (Gross Total Income)", fmt(oldTax.grossTotalIncome), bold = true)
+    TaxRow("9", "धारा 80C (GA55A ₹${fmt(oldTax.ga55a80cSource)} + अतिरिक्त ₹${fmt(oldTax.extra80cManual)}, अधिकतम 1,50,000)", fmt(oldTax.sec80cEligible))
+    TaxRow("10", "धारा 80CCD(1B) स्वैच्छिक NPS (अधिकतम 50,000)", fmt(oldTax.sec80ccd1bEligible))
+    TaxRow("11", "धारा 80CCD(2) नियोक्ता NPS अंशदान", fmt(oldTax.sec80ccd2EmployerNps))
+    TaxRow("12", "धारा 80D मेडिकल बीमा / स्वास्थ्य", fmt(oldTax.sec80dEligible))
+    TaxRow("13", "पारिवारिक पेंशन 57 (अधिकतम 15,000) व अन्य Chapter VI-A (80E/80G/80TTA)", fmt(oldTax.familyPensionDedOld + oldTax.otherChapter6A))
+    TaxRow("14", "कुल Chapter VI-A कटौती (9 से 13)", fmt(oldTax.totalChapter6ADeductions), bold = true)
+    TaxRow("15", "कर योग्य आय (8 - 14)", fmt(oldTax.taxableIncomeRaw), bold = true, color = Color(0xFFC00000))
+    TaxRow("16", "धारा 288A के अनुसार पूर्णांकित आय (10 के गुणक में)", fmt(oldTax.roundedTaxableIncome288A), bold = true, color = Color(0xFFC00000))
+    TaxRow("17", "पुरानी व्यवस्था स्लैब: ₹0 से ₹$exL (Nil)", "0")
+    if (oldTax.basicExemptionLimit < 500_000L) {
+        TaxRow("18", "₹$exL से ₹5,00,000 तक (5%)", fmt(oldTax.slab5PercentTax))
+    } else {
+        TaxRow("18", "₹5,00,000 तक (80+ अति-वरिष्ठ 0%)", "0")
+    }
+    TaxRow("19", "₹5,00,001 से ₹10,00,000 तक (20%)", fmt(oldTax.slab20PercentTax))
+    TaxRow("20", "₹10,00,000 से अधिक (30%)", fmt(oldTax.slab30PercentTax))
+    TaxRow("21", "योग आयकर", fmt(oldTax.totalSlabTax), bold = true, color = Color(0xFFC00000))
+    TaxRow("22", "छूट धारा 87A (₹5,00,000 तक कर योग्य आय पर अधिकतम ₹12,500)", fmt(oldTax.rebate87A))
+    TaxRow("23", "शेष आयकर (21 - 22)", fmt(oldTax.balanceTax), bold = true, color = Color(0xFFC00000))
+    TaxRow("24", "स्वास्थ्य एवं शिक्षा उपकर (${config.cessPercent}%)", fmt(oldTax.cess4Percent))
+    TaxRow("25", "कुल आयकर (23 + 24)", fmt(oldTax.totalTaxWithCess), bold = true, color = Color(0xFFC00000))
+    TaxRow("26", "घटाइये: धारा 89 राहत", fmt(oldTax.reliefSec89))
+    TaxRow("27", "कुल आयकर देयता (Total Tax Liability)", fmt(oldTax.totalTaxLiability), bold = true, color = Color(0xFFC00000))
+    TaxRow("28", "कुल आयकर जमा (वेतन TDS + अग्रिम कर)", fmt(oldTax.totalTaxDeposited), bold = true, color = Color(0xFF0070C0))
+    TaxRow(
+        sn = "Pay",
+        label = oldTax.payableLabel,
+        value = fmt(oldTax.payableOrRefundable),
+        bold = true,
+        color = statusRowColor,
+        bgOverride = statusRowBg
+    )
+}
+
+@Composable
+private fun RegimeCompareCard(
+    title: String,
+    subtitle: String,
+    isSelected: Boolean,
+    isBestChoice: Boolean,
+    totalIncome: String,
+    taxableIncome: String,
+    netTax: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = when {
+        isSelected -> Color(0xFFB45309)
+        else -> Color(0xFFCBD5E1)
+    }
+    val bg = if (isSelected) Color(0xFFFFFBF5) else Color.White
+
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
+        shadowElevation = if (isSelected) 4.dp else 1.dp,
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onClick() }
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 14.sp,
+                        color = Color(0xFF0F172A)
+                    )
+                    Text(
+                        text = subtitle,
+                        fontSize = 10.5.sp,
+                        color = Color(0xFF64748B)
+                    )
+                }
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = "Selected",
+                        tint = Color(0xFFB45309),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            if (isBestChoice) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    color = Color(0xFFDCFCE7),
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(0.8.dp, Color(0xFF86EFAC))
+                ) {
+                    Text(
+                        text = "Best Choice",
+                        color = Color(0xFF166534),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            CompareMetricLine("Total Income", totalIncome, bold = false)
+            CompareMetricLine("Taxable", taxableIncome, bold = false)
+            Spacer(modifier = Modifier.height(3.dp))
+            CompareMetricLine("Net Tax", netTax, bold = true, valueColor = Color(0xFFC00000))
+        }
+    }
+}
+
+@Composable
+private fun CompareMetricLine(
+    label: String,
+    value: String,
+    bold: Boolean,
+    valueColor: Color = Color(0xFF0F172A)
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            color = if (bold) Color(0xFF0F172A) else Color(0xFF475569)
+        )
+        Text(
+            text = value,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = valueColor
+        )
+    }
+}
+
+@Composable
+private fun OldRegimeSlabReferenceCard(
+    ageCategory: OldRegimeAgeCategory,
+    cessPercent: Int,
+    fyLabel: String
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = "Old Tax Regime (पुरानी व्यवस्था • FY $fyLabel)",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.sp,
+                color = Color(0xFF0F172A)
+            )
+            Text(
+                text = "स्टैण्डर्ड डिडक्शन: ₹50,000 • 80C (GPF/SI/LIC/PPF): ₹1,50,000 तक",
+                fontSize = 11.sp,
+                color = Color(0xFF475569),
+                modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+            )
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFF3EFE6))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("कर योग्य आय (${ageCategory.labelHi})", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color(0xFF1E293B))
+                        Text("कर की दर", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color(0xFF1E293B))
+                    }
+                    when (ageCategory) {
+                        OldRegimeAgeCategory.UNDER_60 -> {
+                            SlabRefRow("₹0 – ₹2,50,000*", "Nil")
+                            SlabRefRow("₹2,50,001 – ₹5,00,000", "5%")
+                        }
+                        OldRegimeAgeCategory.SENIOR_60_80 -> {
+                            SlabRefRow("₹0 – ₹3,00,000*", "Nil")
+                            SlabRefRow("₹3,00,001 – ₹5,00,000", "5%")
+                        }
+                        OldRegimeAgeCategory.SUPER_SENIOR_80_PLUS -> {
+                            SlabRefRow("₹0 – ₹5,00,000*", "Nil")
+                        }
+                    }
+                    SlabRefRow("₹5,00,001 – ₹10,00,000", "20%")
+                    SlabRefRow("₹10,00,000 से अधिक", "30%")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "*वरिष्ठ नागरिक (60–79 वर्ष): ₹3L तक Nil • अति-वरिष्ठ (80+): ₹5L तक Nil। धारा 87A छूट ₹5,00,000 तक (अधिकतम ₹12,500)।\nअतिरिक्त छूट: HRA 10(13A), 80CCD(1B) ₹50,000, 80D मेडिकल बीमा, होम लोन ब्याज 24(b) ₹2,00,000 तक।",
+                fontSize = 10.5.sp,
+                lineHeight = 14.5.sp,
+                color = Color(0xFF475569)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                color = Color(0xFFF8FAFC),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(0.8.dp, Color(0xFFCBD5E1)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "सामान्य नियम: (1) कुल आयकर पर $cessPercent% स्वास्थ्य एवं शिक्षा उपकर (Cess) देय है। (2) धारा 288A: कर योग्य आय को निकटतम ₹10 के गुणक में पूर्णांकित किया जाता है। (3) वेतन चक्र: मार्च ${config.startYear} से फरवरी ${config.endYear} तक। (4) अंतिम पुष्टि हेतु आयकर विभाग (incometax.gov.in) के नियम ही मान्य होंगे।",
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    color = Color(0xFF334155),
+                    modifier = Modifier.padding(8.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SlabRefRow(rangeText: String, rateText: String) {
+    HorizontalDivider(color = Color(0xFFE2E8F0), thickness = 0.6.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(rangeText, fontSize = 11.5.sp, color = Color(0xFF0F172A))
+        Text(rateText, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
     }
 }
 
