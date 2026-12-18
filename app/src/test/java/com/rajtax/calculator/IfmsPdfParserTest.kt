@@ -1,7 +1,9 @@
 package com.rajtax.calculator
 
+import com.rajtax.calculator.data.EmployeeProfileBundle
 import com.rajtax.calculator.importpdf.IfmsGa55aPdfParser
 import com.rajtax.calculator.importpdf.PdfWordToken
+import com.rajtax.calculator.model.MasterData
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -662,5 +664,66 @@ class IfmsPdfParserTest {
         assertEquals(8000L, reIncluded.bundle.rows[19].grossSalary)
         assertEquals(81464L, reIncluded.matchedTotalGross)
         assertEquals(false, reIncluded.hasAnyWarning)
+    }
+
+    @Test
+    fun parsePositionedPages_zeroLicInPdfDoesNotInheritStaleBaseMasterLic() {
+        val rawHeader = """
+            Government Of Rajasthan
+            GA55 A
+            DDO Code : 803916 Office Name : GPS TEST SCHOOL TAN : JDHS12345A
+            Employee Name : Test Teacher Employee ID : RJBW202300000001
+            Designation : Teacher Pay Scale : L-10
+            GPF Number : GPF000001 Account No : 1234567890 PAN : ABCDE1234F
+        """.trimIndent()
+
+        val p1 = listOf(
+            PdfWordToken(0, 36.0f, 75.0f, 176.8f, "Pay Month"),
+            PdfWordToken(0, 94.8f, 130.0f, 181.4f, "Bill Type"),
+            PdfWordToken(0, 154.3f, 185.0f, 176.8f, "Bill No."),
+            PdfWordToken(0, 208.8f, 240.0f, 176.8f, "Bill Date"),
+            PdfWordToken(0, 273.5f, 440.0f, 181.4f, "-----------------------Allowances---------------------"),
+            PdfWordToken(0, 470.8f, 495.0f, 176.8f, "Gross"),
+            PdfWordToken(0, 535.1f, 700.0f, 181.4f, "---------------------Deductions--------------------"),
+            PdfWordToken(0, 724.1f, 745.0f, 176.8f, "Total"),
+            PdfWordToken(0, 778.8f, 795.0f, 176.8f, "Net"),
+            PdfWordToken(0, 36.0f, 60.0f, 204.6f, "March"),
+            PdfWordToken(0, 36.0f, 55.0f, 212.8f, "2026"),
+            PdfWordToken(0, 98.5f, 128.0f, 204.8f, "Regular"),
+            PdfWordToken(0, 101.5f, 126.0f, 212.6f, "Salary"),
+            PdfWordToken(0, 149.6f, 190.0f, 204.8f, "508251420"),
+            PdfWordToken(0, 211.4f, 240.0f, 201.3f, "30/03/26"),
+            PdfWordToken(0, 259.4f, 280.0f, 201.3f, "Basic"),
+            PdfWordToken(0, 317.5f, 349.0f, 202.2f, "35800.00"),
+            PdfWordToken(0, 357.3f, 370.0f, 201.3f, "DA"),
+            PdfWordToken(0, 418.8f, 452.0f, 202.2f, "20,764.00"),
+            PdfWordToken(0, 474.2f, 506.0f, 204.8f, "56,564.00"),
+            PdfWordToken(0, 518.4f, 560.0f, 203.5f, "GPF 2004"),
+            PdfWordToken(0, 578.2f, 610.0f, 204.4f, "3,575.00"),
+            PdfWordToken(0, 626.2f, 650.0f, 203.5f, "RGHS"),
+            PdfWordToken(0, 696.2f, 718.0f, 203.5f, "658.00"),
+            PdfWordToken(0, 729.0f, 758.0f, 203.5f, "4,233.00"),
+            PdfWordToken(0, 775.2f, 808.0f, 203.8f, "52,331.00")
+        )
+
+        val staleSampleBase = EmployeeProfileBundle(
+            master = MasterData(
+                licMonthly = 3804L,
+                siMonthlyDeduction = 5000L,
+                groupInsuranceAccidental = 1400L
+            )
+        )
+
+        val res = IfmsGa55aPdfParser.parsePositionedPages(
+            tokensByPage = listOf(p1),
+            pageWidths = listOf(841.9f),
+            rawText = rawHeader,
+            baseBundle = staleSampleBase
+        )
+
+        assertEquals(0L, res.bundle.rows[0].lic)
+        assertEquals(0L, res.bundle.master.licMonthly)
+        assertEquals(0L, res.bundle.master.siMonthlyDeduction)
+        assertEquals(0L, res.bundle.master.groupInsuranceAccidental)
     }
 }

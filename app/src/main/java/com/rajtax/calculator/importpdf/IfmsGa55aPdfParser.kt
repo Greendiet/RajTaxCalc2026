@@ -1197,12 +1197,13 @@ object IfmsGa55aPdfParser {
             baseBundle?.master?.hraRate ?: "10%"
         }
 
+        val hasParsedSalary = parsedEntries.isNotEmpty()
         val siMonthly = finalRows.firstOrNull { !it.isSpecialRow && it.si > 0L }?.si
-            ?: baseBundle?.master?.siMonthlyDeduction ?: 0L
+            ?: if (hasParsedSalary) 0L else (baseBundle?.master?.siMonthlyDeduction ?: 0L)
         val licMonthly = finalRows.firstOrNull { !it.isSpecialRow && it.lic > 0L }?.lic
-            ?: baseBundle?.master?.licMonthly ?: 0L
+            ?: if (hasParsedSalary) 0L else (baseBundle?.master?.licMonthly ?: 0L)
         val gisAmount = finalRows.firstOrNull { it.groupInsurance > 0L }?.groupInsurance
-            ?: baseBundle?.master?.groupInsuranceAccidental ?: 0L
+            ?: if (hasParsedSalary) 0L else (baseBundle?.master?.groupInsuranceAccidental ?: 0L)
 
         val julBasic = finalRows[4].basicPay
         val junBasic = finalRows[3].basicPay

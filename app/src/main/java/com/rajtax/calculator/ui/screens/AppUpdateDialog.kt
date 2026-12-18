@@ -29,18 +29,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -51,13 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.rajtax.calculator.update.ApkInstallLaunchResult
 import com.rajtax.calculator.update.AppUpdateInfo
-import com.rajtax.calculator.update.GitHubUpdateChecker
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 
 @Composable
 fun AppUpdateDialog(
@@ -65,29 +51,9 @@ fun AppUpdateDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    var isDownloading by remember(update) { mutableStateOf(false) }
-    var progressPct by remember(update) { mutableIntStateOf(0) }
-    var downloadedApk by remember(update) { mutableStateOf<File?>(null) }
-    var statusMessage by remember(update) { mutableStateOf<String?>(null) }
-
-    val tryLaunchInstall: (File) -> Unit = { file ->
-        when (val res = GitHubUpdateChecker.launchApkInstaller(context, file)) {
-            is ApkInstallLaunchResult.LaunchedInstaller -> {
-                statusMessage = "इंस्टॉलर खुल गया है — कृपया Update दबाएँ।"
-            }
-            is ApkInstallLaunchResult.NeedsUnknownSourcePermission -> {
-                statusMessage = "कृपया 'Allow from this source' चालू करें, फिर नीचे 'अब इंस्टॉल करें' दबाएँ।"
-            }
-            is ApkInstallLaunchResult.Failed -> {
-                statusMessage = res.message
-            }
-        }
-    }
 
     Dialog(
-        onDismissRequest = { if (!isDownloading) onDismiss() },
+        onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Card(
@@ -235,36 +201,12 @@ fun AppUpdateDialog(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "इंटरनेट का उपयोग केवल GitHub से अपडेट जाँचने/डाउनलोड करने हेतु होता है। आपका डेटा 100% ऑफलाइन डिवाइस पर ही सुरक्षित है।",
+                                text = "इंटरनेट का उपयोग केवल GitHub पर नया अपडेट जाँचने हेतु होता है। आपका डेटा 100% ऑफलाइन डिवाइस पर ही सुरक्षित है।",
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp,
                                 color = Color(0xFF78350F)
                             )
                         }
-                    }
-
-                    if (isDownloading) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            LinearProgressIndicator(
-                                progress = { (progressPct / 100f).coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(8.dp)
-                            )
-                            Text(
-                                text = "अपडेट APK डाउनलोड हो रहा है... $progressPct%",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF0F2D6B)
-                            )
-                        }
-                    }
-
-                    statusMessage?.let { msg ->
-                        Text(
-                            text = msg,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF1D4ED8)
-                        )
                     }
                 }
 
@@ -280,77 +222,35 @@ fun AppUpdateDialog(
                     ) {
                         OutlinedButton(
                             onClick = onDismiss,
-                            enabled = !isDownloading,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f).height(46.dp)
                         ) {
                             Text("बाद में", fontWeight = FontWeight.SemiBold)
                         }
 
-                        val readyApk = downloadedApk
-                        if (readyApk != null && readyApk.exists()) {
-                            Button(
-                                onClick = { tryLaunchInstall(readyApk) },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-                                modifier = Modifier.weight(1.45f).height(46.dp)
-                            ) {
-                                Text("अब इंस्टॉल करें", fontWeight = FontWeight.Bold)
-                            }
-                        } else {
-                            Button(
-                                enabled = !isDownloading,
-                                onClick = {
-                                    isDownloading = true
-                                    progressPct = 0
-                                    statusMessage = null
-                                    scope.launch {
-                                        val dlRes = runCatching {
-                                            withContext(Dispatchers.IO) {
-                                                GitHubUpdateChecker.downloadApkToCache(
-                                                    context = context,
-                                                    apkUrl = update.apkDownloadUrl,
-                                                    onProgress = { pct -> progressPct = pct }
-                                                )
-                                            }
-                                        }
-                                        isDownloading = false
-                                        dlRes.onSuccess { file ->
-                                            downloadedApk = file
-                                            tryLaunchInstall(file)
-                                        }.onFailure { err ->
-                                            statusMessage = "डाउनलोड विफल: ${err.message} — नीचे ब्राउज़र से डाउनलोड करें।"
-                                            Toast.makeText(
-                                                context,
-                                                "डाउनलोड में समस्या आई, ब्राउज़र विकल्प आज़माएँ",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F2D6B)),
-                                modifier = Modifier.weight(1.45f).height(46.dp)
-                            ) {
-                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("अभी अपडेट करें", fontWeight = FontWeight.Bold)
-                            }
+                        Button(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(update.apkDownloadUrl))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }.onFailure {
+                                    Toast.makeText(
+                                        context,
+                                        "ब्राउज़र खोलने में समस्या आई",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F2D6B)),
+                            modifier = Modifier.weight(1.45f).height(46.dp)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("ब्राउज़र से डाउनलोड", fontWeight = FontWeight.Bold)
                         }
-                    }
-
-                    TextButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(update.apkDownloadUrl))
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) {
-                        Text("या GitHub ब्राउज़र से सीधा डाउनलोड करें", fontSize = 11.5.sp)
                     }
                 }
             }
