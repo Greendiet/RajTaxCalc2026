@@ -58,14 +58,15 @@ class OldTaxRegimeTest {
         assertEquals(0L, resNil.totalTaxLiability)
 
         // ₹5,51,000 Gross -> 5,01,000 taxable -> NO 87A marginal relief in Old Regime!
+        // Slab tax: 5% on 2.5L (12,500) + 20% on 1,000 (200) = 12,700 + 4% cess (508) = 13,208
         val rowAbove5L = listOf(Ga55aRow(rowIndex = 0, monthNum = 3, label = "Mar", basicPay = 551_000L))
         val resCliff = TaxCalculationEngine.calculateTaxOldRegime(
             rowAbove5L,
             IncomeDeductionInputs(oldStdDeduction = 50_000L, ageCategory = OldRegimeAgeCategory.UNDER_60)
         )
         assertEquals(0L, resCliff.rebate87A)
-        assertEquals(12_550L, resCliff.balanceTax)
-        assertEquals(13_052L, resCliff.totalTaxLiability) // 12,550 + 502 cess
+        assertEquals(12_700L, resCliff.balanceTax)
+        assertEquals(13_208L, resCliff.totalTaxLiability) // 12,700 + 508 cess
 
         // Senior citizen (60-79): Basic exemption 3,00,000 on 6,50,000 taxable -> 5% on 2L (10,000) + 20% on 1.5L (30,000) = 40,000 + 1,600 cess
         val rowSenior = listOf(Ga55aRow(rowIndex = 0, monthNum = 3, label = "Mar", basicPay = 700_000L))
@@ -94,15 +95,15 @@ class OldTaxRegimeTest {
                 rowIndex = 0,
                 monthNum = 3,
                 label = "Mar/2026",
-                basicPay = 900_000L,
+                basicPay = 1_000_000L,
                 da = 500_000L,
-                hra = 90_000L,
+                hra = 240_000L,
                 gpf = 120_000L,
                 si = 50_000L // GA55A 80C = 1,70,000 -> capped at 1,50,000
             )
         )
         val inputs = IncomeDeductionInputs(
-            oldAnnualRentPaid = 240_000L, // 2,40,000 - 10% of 14,00,000 (1,40,000) = 1,00,000 -> capped to actual HRA 90,000
+            oldAnnualRentPaid = 400_000L, // 4,00,000 - 10% of 15,00,000 (1,50,000) = 2,50,000 -> capped to actual HRA 2,40,000
             oldHomeLoanInterest24b = 250_000L, // capped at 2,00,000
             oldExtra80C = 50_000L, // still capped at 1,50,000
             oldSec80CCD1B = 60_000L, // capped at 50,000
@@ -110,11 +111,14 @@ class OldTaxRegimeTest {
         )
         val cmp = TaxCalculationEngine.calculateComparison(rows, inputs)
 
-        assertEquals(90_000L, cmp.oldRegime.hraExemptionSec10_13A)
+        assertEquals(240_000L, cmp.oldRegime.hraExemptionSec10_13A)
         assertEquals(200_000L, cmp.oldRegime.homeLoan24bClaimed)
         assertEquals(150_000L, cmp.oldRegime.sec80cEligible)
         assertEquals(50_000L, cmp.oldRegime.sec80ccd1bEligible)
         assertEquals(45_000L, cmp.oldRegime.sec80dEligible)
+        // New: 16,65,000 -> 1,38,320 vs Old: 10,05,000 -> 1,18,560
+        assertEquals(138_320L, cmp.newLiability)
+        assertEquals(118_560L, cmp.oldLiability)
         assertEquals(SelectedTaxRegime.OLD, cmp.recommendedRegime)
     }
 }
