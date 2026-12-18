@@ -389,8 +389,7 @@ fun TaxPreviewScreen(
         // Verified Old Tax Regime Slab & Rules Reference Card (Screenshot 3 inspired)
         OldRegimeSlabReferenceCard(
             ageCategory = oldTax.ageCategory,
-            cessPercent = config.cessPercent,
-            fyLabel = config.fyLabel
+            config = config
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -621,8 +620,7 @@ private fun CompareMetricLine(
 @Composable
 private fun OldRegimeSlabReferenceCard(
     ageCategory: OldRegimeAgeCategory,
-    cessPercent: Int,
-    fyLabel: String
+    config: BudgetConfig
 ) {
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -632,7 +630,7 @@ private fun OldRegimeSlabReferenceCard(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                text = "Old Tax Regime (पुरानी व्यवस्था • FY $fyLabel)",
+                text = "Old Tax Regime (पुरानी व्यवस्था • FY ${config.fyLabel})",
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 14.sp,
                 color = Color(0xFF0F172A)
@@ -693,7 +691,7 @@ private fun OldRegimeSlabReferenceCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "सामान्य नियम: (1) कुल आयकर पर $cessPercent% स्वास्थ्य एवं शिक्षा उपकर (Cess) देय है। (2) धारा 288A: कर योग्य आय को निकटतम ₹10 के गुणक में पूर्णांकित किया जाता है। (3) वेतन चक्र: मार्च ${config.startYear} से फरवरी ${config.endYear} तक। (4) अंतिम पुष्टि हेतु आयकर विभाग (incometax.gov.in) के नियम ही मान्य होंगे।",
+                    text = "सामान्य नियम: (1) कुल आयकर पर ${config.cessPercent}% स्वास्थ्य एवं शिक्षा उपकर (Cess) देय है। (2) धारा 288A: कर योग्य आय को निकटतम ₹10 के गुणक में पूर्णांकित किया जाता है। (3) वेतन चक्र: मार्च ${config.startYear} से फरवरी ${config.endYear} तक। (4) अंतिम पुष्टि हेतु आयकर विभाग (incometax.gov.in) के नियम ही मान्य होंगे।",
                     fontSize = 10.sp,
                     lineHeight = 14.sp,
                     color = Color(0xFF334155),
