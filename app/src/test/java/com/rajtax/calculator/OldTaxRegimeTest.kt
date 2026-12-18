@@ -121,4 +121,77 @@ class OldTaxRegimeTest {
         assertEquals(118_560L, cmp.oldLiability)
         assertEquals(SelectedTaxRegime.OLD, cmp.recommendedRegime)
     }
+
+    @Test
+    fun oldRegime_matchesExcelComputationDetailedFieldsAndSec89FloorAndTdsSplit() {
+        val monthlyRows = (0..11).map { idx ->
+            val monthNum = ((idx + 2) % 12) + 1
+            Ga55aRow(
+                rowIndex = idx,
+                monthNum = monthNum,
+                label = "M$monthNum",
+                basicPay = 61_300L,
+                da = 35_000L,
+                hra = 6_130L,
+                si = 5_000L,
+                gpf = 6_000L,
+                lic = 1_000L,
+                incomeTaxTds = 1_000L
+            )
+        } + listOf(
+            Ga55aRow(rowIndex = 12, monthNum = null, label = "Bonus", isSpecialRow = true, bonus = 6_774L, incomeTaxTds = 500L)
+        )
+
+        val inputs = IncomeDeductionInputs(
+            ageCategory = OldRegimeAgeCategory.UNDER_60,
+            oldStdDeduction = 50_000L,
+            oldEntertainmentAllow16ii = 6_000L, // capped at 5,000
+            oldProfessionalTax16iii = 3_000L, // capped at 2,500
+            oldReceivedHouseRent = 100_000L, // 30% = 30,000
+            oldMunicipalHouseTax = 10_000L,
+            oldHomeLoanInterest24b = 250_000L, // capped 2,00,000 -> 1,00,000 - (30,000 + 2,00,000 + 10,000) = -1,40,000
+            oldSavingBankInterest = 12_000L,
+            oldFdOtherInterest = 20_000L,
+            oldBondsInterest = 8_000L,
+            oldPpf80C = 20_000L,
+            oldSukanya80C = 30_000L, // GA55A 80C = (5k+6k+1k)*12 = 1,44,000 -> total raw = 1,94,000 -> capped 1,50,000
+            oldSec80GCat100 = 10_000L,
+            oldSec80GCat50 = 10_000L, // 10,000 + 5,000 = 15,000
+            oldSec80TtaTtb = 15_000L, // <60 capped at 10,000
+            advanceTaxOtherTds = 2_000L
+        )
+
+        val old = TaxCalculationEngine.calculateTaxOldRegime(monthlyRows, inputs)
+        assertEquals(5_000L, old.entertainmentAllow16ii)
+        assertEquals(2_500L, old.professionalTax16iii)
+        assertEquals(30_000L, old.rentThirtyPercentDed)
+        assertEquals(240_000L, old.totalHousePropDeduction)
+        assertEquals(-140_000L, old.housePropertyNetIncome)
+        assertEquals(40_000L, old.totalOtherIncomeSection9)
+        assertEquals(144_000L, old.ga55a80cSource)
+        assertEquals(194_000L, old.total80cGrossRaw)
+        assertEquals(150_000L, old.sec80cEligible)
+        assertEquals(15_000L, old.sec80gEligible)
+        assertEquals(10_000L, old.sec80ttaTtbEligible)
+
+        // TDS Row 19 split: Sep (0..6 = 7*1000), Oct-Dec (7..9 = 3*1000), Jan (10 = 1000), Feb (11 = 1000), Other+Adv (500 + 2000)
+        assertEquals(7_000L, old.tdsUptoSep)
+        assertEquals(3_000L, old.tdsOctToDec)
+        assertEquals(1_000L, old.tdsJan)
+        assertEquals(1_000L, old.tdsFeb)
+        assertEquals(2_500L, old.tdsOtherBillsAndAdvance)
+        assertEquals(14_500L, old.totalTaxDeposited)
+
+        // Sec 71(3A) ₹2L house property loss cap + Sec 89 zero-floor check in both regimes
+        val capTestInputs = inputs.copy(
+            oldReceivedHouseRent = 0L,
+            oldHomeLoanInterest24b = 200_000L,
+            housePropertyIncome = -100_000L, // -3,00,000 raw -> clamped at -2,00,000
+            reliefSec89 = 999_999L
+        )
+        val cmpFloor = TaxCalculationEngine.calculateComparison(monthlyRows, capTestInputs)
+        assertEquals(-200_000L, cmpFloor.oldRegime.housePropertyNetIncome)
+        assertEquals(0L, cmpFloor.newLiability)
+        assertEquals(0L, cmpFloor.oldLiability)
+    }
 }

@@ -84,6 +84,39 @@ object ProfileJsonSerializer {
             put("oldSec80CCD1B", d.oldSec80CCD1B)
             put("oldSec80D", d.oldSec80D)
             put("oldOtherChapter6A", d.oldOtherChapter6A)
+            put("oldEntertainmentAllow16ii", d.oldEntertainmentAllow16ii)
+            put("oldProfessionalTax16iii", d.oldProfessionalTax16iii)
+            put("oldReceivedHouseRent", d.oldReceivedHouseRent)
+            put("oldMunicipalHouseTax", d.oldMunicipalHouseTax)
+            put("oldSavingBankInterest", d.oldSavingBankInterest)
+            put("oldFdOtherInterest", d.oldFdOtherInterest)
+            put("oldBondsInterest", d.oldBondsInterest)
+            put("oldNsc80C", d.oldNsc80C)
+            put("oldPpf80C", d.oldPpf80C)
+            put("oldNss80C", d.oldNss80C)
+            put("oldUlip80C", d.oldUlip80C)
+            put("oldHbaPrincipal80C", d.oldHbaPrincipal80C)
+            put("oldExtraLic80C", d.oldExtraLic80C)
+            put("oldEcpf80Ccd1", d.oldEcpf80Ccd1)
+            put("oldPension80Ccc", d.oldPension80Ccc)
+            put("oldNscInterest80C", d.oldNscInterest80C)
+            put("oldTuitionFee80C", d.oldTuitionFee80C)
+            put("oldElss80C", d.oldElss80C)
+            put("oldDeferredAnnuity80C", d.oldDeferredAnnuity80C)
+            put("oldPli80C", d.oldPli80C)
+            put("oldMutualFund80C", d.oldMutualFund80C)
+            put("oldSukanya80C", d.oldSukanya80C)
+            put("oldFd5Yr80C", d.oldFd5Yr80C)
+            put("oldSec80DD", d.oldSec80DD)
+            put("oldSec80DDB", d.oldSec80DDB)
+            put("oldSec80E", d.oldSec80E)
+            put("oldSec80GCat100", d.oldSec80GCat100)
+            put("oldSec80GCat50", d.oldSec80GCat50)
+            put("oldSec80U", d.oldSec80U)
+            put("oldSec80TtaTtb", d.oldSec80TtaTtb)
+            put("oldSec80GGA", d.oldSec80GGA)
+            put("oldSec80EEA", d.oldSec80EEA)
+            put("oldSec80EEB", d.oldSec80EEB)
         })
         val rowsArr = JSONArray()
         bundle.rows.forEach { r ->
@@ -192,7 +225,40 @@ object ProfileJsonSerializer {
                 oldExtra80C = dObj.optLong("oldExtra80C", 0L),
                 oldSec80CCD1B = dObj.optLong("oldSec80CCD1B", 0L),
                 oldSec80D = dObj.optLong("oldSec80D", 0L),
-                oldOtherChapter6A = dObj.optLong("oldOtherChapter6A", 0L)
+                oldOtherChapter6A = dObj.optLong("oldOtherChapter6A", 0L),
+                oldEntertainmentAllow16ii = dObj.optLong("oldEntertainmentAllow16ii", 0L),
+                oldProfessionalTax16iii = dObj.optLong("oldProfessionalTax16iii", 0L),
+                oldReceivedHouseRent = dObj.optLong("oldReceivedHouseRent", 0L),
+                oldMunicipalHouseTax = dObj.optLong("oldMunicipalHouseTax", 0L),
+                oldSavingBankInterest = dObj.optLong("oldSavingBankInterest", 0L),
+                oldFdOtherInterest = dObj.optLong("oldFdOtherInterest", 0L),
+                oldBondsInterest = dObj.optLong("oldBondsInterest", 0L),
+                oldNsc80C = dObj.optLong("oldNsc80C", 0L),
+                oldPpf80C = dObj.optLong("oldPpf80C", 0L),
+                oldNss80C = dObj.optLong("oldNss80C", 0L),
+                oldUlip80C = dObj.optLong("oldUlip80C", 0L),
+                oldHbaPrincipal80C = dObj.optLong("oldHbaPrincipal80C", 0L),
+                oldExtraLic80C = dObj.optLong("oldExtraLic80C", 0L),
+                oldEcpf80Ccd1 = dObj.optLong("oldEcpf80Ccd1", 0L),
+                oldPension80Ccc = dObj.optLong("oldPension80Ccc", 0L),
+                oldNscInterest80C = dObj.optLong("oldNscInterest80C", 0L),
+                oldTuitionFee80C = dObj.optLong("oldTuitionFee80C", 0L),
+                oldElss80C = dObj.optLong("oldElss80C", 0L),
+                oldDeferredAnnuity80C = dObj.optLong("oldDeferredAnnuity80C", 0L),
+                oldPli80C = dObj.optLong("oldPli80C", 0L),
+                oldMutualFund80C = dObj.optLong("oldMutualFund80C", 0L),
+                oldSukanya80C = dObj.optLong("oldSukanya80C", 0L),
+                oldFd5Yr80C = dObj.optLong("oldFd5Yr80C", 0L),
+                oldSec80DD = dObj.optLong("oldSec80DD", 0L),
+                oldSec80DDB = dObj.optLong("oldSec80DDB", 0L),
+                oldSec80E = dObj.optLong("oldSec80E", 0L),
+                oldSec80GCat100 = dObj.optLong("oldSec80GCat100", 0L),
+                oldSec80GCat50 = dObj.optLong("oldSec80GCat50", 0L),
+                oldSec80U = dObj.optLong("oldSec80U", 0L),
+                oldSec80TtaTtb = dObj.optLong("oldSec80TtaTtb", 0L),
+                oldSec80GGA = dObj.optLong("oldSec80GGA", 0L),
+                oldSec80EEA = dObj.optLong("oldSec80EEA", 0L),
+                oldSec80EEB = dObj.optLong("oldSec80EEB", 0L)
             )
         } else IncomeDeductionInputs()
 

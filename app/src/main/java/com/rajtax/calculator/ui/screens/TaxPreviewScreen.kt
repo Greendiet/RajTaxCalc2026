@@ -175,7 +175,7 @@ fun TaxPreviewScreen(
                 subtitle = "80C / HRA / 80D",
                 isSelected = selectedRegime == SelectedTaxRegime.OLD,
                 isBestChoice = effectiveComparison.recommendedRegime == SelectedTaxRegime.OLD && effectiveComparison.savingsAmount > 0L,
-                totalIncome = "₹${fmt(oldTax.grossTotalIncome + oldTax.stdDeductionSec16)}",
+                totalIncome = "₹${fmt(oldTax.grossTotalIncome + oldTax.totalSec16And57Deductions)}",
                 taxableIncome = "₹${fmt(oldTax.roundedTaxableIncome288A)}",
                 netTax = "₹${fmt(oldTax.totalTaxLiability)}",
                 onClick = { onSelectRegime(SelectedTaxRegime.OLD) },
@@ -464,42 +464,65 @@ private fun OldRegimeLedgerRows(
     fmt: (Long) -> String
 ) {
     val exL = fmt(oldTax.basicExemptionLimit)
-    TaxRow("1", "नाम कर्मचारी : ${bundle.master.employeeName} | आयु वर्ग: ${oldTax.ageCategory.labelHi}", "PAN: ${bundle.master.pan}")
-    TaxRow("2", "आय : वित्तीय वर्ष ${config.fyLabel} में प्राप्त कुल वेतन", fmt(oldTax.grossSalary))
-    TaxRow("3a", "घटायें - HRA कर मुक्त छूट धारा 10(13A)", fmt(oldTax.hraExemptionSec10_13A))
-    TaxRow("3b", "घटायें - धारा 10(14) अन्य कर मुक्त भत्ते", fmt(oldTax.otherExemptSec10_14))
-    TaxRow("4", "स्टैण्डर्ड डिडक्शन धारा 16(ia) (अधिकतम 50,000)", fmt(oldTax.stdDeductionSec16))
-    TaxRow("5", "शुद्ध वेतन आय (2 - 3a - 3b - 4)", fmt(oldTax.netSalaryIncome), bold = true)
-    TaxRow("6", "गृह सम्पति से शुद्ध आय (किराया - धारा 24(b) ब्याज ${fmt(oldTax.homeLoan24bClaimed)})", fmt(oldTax.housePropertyNetIncome))
-    TaxRow("7", "अन्य आय (बचत ब्याज / FD / RD / अन्य)", fmt(oldTax.otherIncome))
-    TaxRow("8", "सकल कुल आय (Gross Total Income)", fmt(oldTax.grossTotalIncome), bold = true)
-    TaxRow("9", "धारा 80C (GA55A ₹${fmt(oldTax.ga55a80cSource)} + अतिरिक्त ₹${fmt(oldTax.extra80cManual)}, अधिकतम 1,50,000)", fmt(oldTax.sec80cEligible))
-    TaxRow("10", "धारा 80CCD(1B) स्वैच्छिक NPS (अधिकतम 50,000)", fmt(oldTax.sec80ccd1bEligible))
-    TaxRow("11", "धारा 80CCD(2) नियोक्ता NPS अंशदान", fmt(oldTax.sec80ccd2EmployerNps))
-    TaxRow("12", "धारा 80D मेडिकल बीमा / स्वास्थ्य", fmt(oldTax.sec80dEligible))
-    TaxRow("13", "पारिवारिक पेंशन 57 (अधिकतम 15,000) व अन्य Chapter VI-A (80E/80G/80TTA)", fmt(oldTax.familyPensionDedOld + oldTax.otherChapter6A))
-    TaxRow("14", "कुल Chapter VI-A कटौती (9 से 13)", fmt(oldTax.totalChapter6ADeductions), bold = true)
-    TaxRow("15", "कर योग्य आय (8 - 14)", fmt(oldTax.taxableIncomeRaw), bold = true, color = Color(0xFFC00000))
-    TaxRow("16", "धारा 288A के अनुसार पूर्णांकित आय (10 के गुणक में)", fmt(oldTax.roundedTaxableIncome288A), bold = true, color = Color(0xFFC00000))
-    TaxRow("17", "पुरानी व्यवस्था स्लैब: ₹0 से ₹$exL (Nil)", "0")
-    if (oldTax.basicExemptionLimit < 500_000L) {
-        TaxRow("18", "₹$exL से ₹5,00,000 तक (5%)", fmt(oldTax.slab5PercentTax))
-    } else {
-        TaxRow("18", "₹5,00,000 तक (80+ अति-वरिष्ठ 0%)", "0")
+    val ayStart = config.endYear
+    val ayEnd = ayStart + 1
+    TaxRow("AY", "कर निर्धारण वर्ष : $ayStart-$ayEnd (${oldTax.ageCategory.labelHi})", "Old Tax Regime", bold = true)
+    TaxRow("1", "नाम कर्मचारी : ${bundle.master.employeeName} | पद : ${bundle.master.employeePost} (${bundle.master.payLevel})", "PAN: ${bundle.master.pan}")
+    TaxRow("2", "आय : वर्ष ${config.fyLabel} में प्राप्त कुल आय (कर योग्य मूल्यों सहित)", fmt(oldTax.grossSalary))
+    TaxRow("3", "गृह किराया धारा 10(13-A) (₹${fmt(oldTax.hraExemptionSec10_13A)}) व धारा 10(14) (₹${fmt(oldTax.otherExemptSec10_14)}) कर मुक्त भत्ते", fmt(oldTax.totalExemptionsSec10))
+    TaxRow("4", "शेष (2 - 3)", fmt(oldTax.balanceSalaryAfterSec10), bold = true)
+    TaxRow("5(i)", "मनोरंजन भत्ता धारा 16(ii) के अंतर्गत (अधिकतम 5,000)", fmt(oldTax.entertainmentAllow16ii))
+    TaxRow("5(ii)", "व्यवसाय कर धारा 16(iii) के अंतर्गत (अधिकतम 2,500)", fmt(oldTax.professionalTax16iii))
+    TaxRow("5(iii)", "पारिवारिक पेंशन मानक कटौती धारा 57 (अधिकतम 15,000)", fmt(oldTax.familyPensionDedOld))
+    TaxRow("5(iv)", "स्टैण्डर्ड डिडेक्शन (Standard Deduction) 50,000 (अधिकतम)", fmt(oldTax.stdDeductionSec16))
+    TaxRow("6", "शेष (4 - 5) [कुल धारा 16/57 कटौती ₹${fmt(oldTax.totalSec16And57Deductions)}]", fmt(oldTax.netSalaryIncome), bold = true)
+    TaxRow("7(अ)", "गृह सम्पति से आय : प्राप्त किराया (अन्य: ₹${fmt(bundle.deductions.housePropertyIncome)})", fmt(oldTax.receivedHouseRent))
+    TaxRow("7(ब)", "घटाइये: 30% (₹${fmt(oldTax.rentThirtyPercentDed)}) + ऋण ब्याज 24(b) (₹${fmt(oldTax.homeLoan24bClaimed)}) + गृह कर (₹${fmt(oldTax.municipalHouseTax)})", fmt(oldTax.totalHousePropDeduction))
+    TaxRow("7", "शेष -/+ (7(अ) व 7(ब) का, अधिकतम हानि छूट ₹2,00,000)", fmt(oldTax.housePropertyNetIncome), bold = true)
+    TaxRow("8", "बचत खाता ब्याज ₹${fmt(oldTax.savingBankInterest)} + अन्य स्रोत ₹${fmt(oldTax.otherIncome)} | कुल शेष (6+7)", fmt(oldTax.netSalaryIncome + oldTax.housePropertyNetIncome))
+    TaxRow("9", "FD ब्याज ₹${fmt(oldTax.fdOtherInterest)} + Bonds ब्याज ₹${fmt(oldTax.bondsInterest)} | योग (8+9)", fmt(oldTax.totalOtherIncomeSection9))
+    TaxRow("10", "सकल आय (Gross Total Income = 6 + 7 + 8 + 9)", fmt(oldTax.grossTotalIncome), bold = true)
+
+    TaxRow("11A", "घटाए कटौतियाँ : धारा 80C / 80CCC / 80CCD(1) (अधिकतम 1,50,000)", "योग ₹${fmt(oldTax.total80cGrossRaw)}", bold = true)
+    TaxRow("(i)-(ii)", "राज्य बीमा (SI): ₹${fmt(oldTax.ga55aSi)}  |  वेतन L.I.C.: ₹${fmt(oldTax.ga55aLic)}", fmt(oldTax.ga55aSi + oldTax.ga55aLic))
+    TaxRow("(vi)-(vii)", "GPF/GPF-2004: ₹${fmt(oldTax.ga55aGpf)}  |  G.Ins.: ₹${fmt(oldTax.ga55aGis)}", fmt(oldTax.ga55aGpf + oldTax.ga55aGis))
+    if (oldTax.extra80cManual > 0L) {
+        TaxRow("(iii)-(xxi)", "अतिरिक्त 80C (PPF/NSC/HBA/ELSS/Tuition/SSY/Extra LIC/FD/अन्य)", fmt(oldTax.extra80cManual))
     }
-    TaxRow("19", "₹5,00,001 से ₹10,00,000 तक (20%)", fmt(oldTax.slab20PercentTax))
-    TaxRow("20", "₹10,00,000 से अधिक (30%)", fmt(oldTax.slab30PercentTax))
-    TaxRow("21", "योग आयकर", fmt(oldTax.totalSlabTax), bold = true, color = Color(0xFFC00000))
-    TaxRow("22", "छूट धारा 87A (₹5,00,000 तक कर योग्य आय पर अधिकतम ₹12,500)", fmt(oldTax.rebate87A))
-    TaxRow("23", "शेष आयकर (21 - 22)", fmt(oldTax.balanceTax), bold = true, color = Color(0xFFC00000))
-    TaxRow("24", "स्वास्थ्य एवं शिक्षा उपकर (${config.cessPercent}%)", fmt(oldTax.cess4Percent))
-    TaxRow("25", "कुल आयकर (23 + 24)", fmt(oldTax.totalTaxWithCess), bold = true, color = Color(0xFFC00000))
-    TaxRow("26", "घटाइये: धारा 89 राहत", fmt(oldTax.reliefSec89))
-    TaxRow("27", "कुल आयकर देयता (Total Tax Liability)", fmt(oldTax.totalTaxLiability), bold = true, color = Color(0xFFC00000))
-    TaxRow("28", "कुल आयकर जमा (वेतन TDS + अग्रिम कर)", fmt(oldTax.totalTaxDeposited), bold = true, color = Color(0xFF0070C0))
+    TaxRow("11(A)", "अधिकतम कटौती राशि 1.50 लाख तक (धारा 80CCE)", fmt(oldTax.sec80cEligible), bold = true)
+    TaxRow("11(B1)", "धारा 80CCD(2) नियोक्ता द्वारा पेंशन अंशदान", fmt(oldTax.sec80ccd2EmployerNps))
+    TaxRow("11(B2)", "धारा 80CCD(1B) नवीन पेंशन में अतिरिक्त अंशदान (अधिकतम 50,000)", fmt(oldTax.sec80ccd1bEligible))
+    TaxRow("11", "योग 11(A+B)", fmt(oldTax.totalSection11AB), bold = true)
+
+    TaxRow("12(1)", "धारा 80D चिकित्सा बीमा प्रीमियम", fmt(oldTax.sec80dEligible))
+    TaxRow("12(2-4)", "80DD: ₹${fmt(oldTax.sec80ddEligible)} | 80DDB: ₹${fmt(oldTax.sec80ddbEligible)} | 80E: ₹${fmt(oldTax.sec80eEligible)}", fmt(oldTax.sec80ddEligible + oldTax.sec80ddbEligible + oldTax.sec80eEligible))
+    TaxRow("12(5-7)", "80G: ₹${fmt(oldTax.sec80gEligible)} | 80U: ₹${fmt(oldTax.sec80uEligible)} | 80TTA/B: ₹${fmt(oldTax.sec80ttaTtbEligible)}", fmt(oldTax.sec80gEligible + oldTax.sec80uEligible + oldTax.sec80ttaTtbEligible))
+    TaxRow("12(8-10)", "80GGA: ₹${fmt(oldTax.sec80ggaEligible)} | 80EEA/Oth: ₹${fmt(oldTax.sec80eeaOtherEligible)} | 80EEB: ₹${fmt(oldTax.sec80eebEligible)}", fmt(oldTax.sec80ggaEligible + oldTax.sec80eeaOtherEligible + oldTax.sec80eebEligible))
+    TaxRow("12", "कुल योग 12 (1 से 10 तक)", fmt(oldTax.totalSection12Chapter6A), bold = true)
+    TaxRow("13", "कुल कटौती (11 + 12)", fmt(oldTax.totalChapter6ADeductions), bold = true)
+    TaxRow("14", "कर योग्य आय (10 - 13)", fmt(oldTax.taxableIncomeRaw), bold = true, color = Color(0xFFC00000))
+    TaxRow("15", "कुल आय की राशि को सम्पूर्ण करना (दस के गुणांक में) धारा 288A", fmt(oldTax.roundedTaxableIncome288A), bold = true, color = Color(0xFFC00000))
+
+    TaxRow("16", "पुरानी आयकर स्लैब (Old Tax Slab — ${oldTax.ageCategory.labelHi})", "दर / राशि", bold = true)
+    TaxRow("16a", "Up to Rs. $exL (0%)", "0")
+    if (oldTax.basicExemptionLimit < 500_000L) {
+        TaxRow("16b", "Rs. ${fmt(oldTax.basicExemptionLimit + 1L)} to 5,00,000 (5%)", fmt(oldTax.slab5PercentTax))
+    } else {
+        TaxRow("16b", "Up to Rs. 5,00,000 (80+ अति-वरिष्ठ 0%)", "0")
+    }
+    TaxRow("16c", "Rs. 5,00,001 to 10,00,000 (20%)", fmt(oldTax.slab20PercentTax))
+    TaxRow("16d", "Above Rs. 10,00,000 (30%)", fmt(oldTax.slab30PercentTax))
+    TaxRow("(1)", "योग आयकर", fmt(oldTax.totalSlabTax), bold = true, color = Color(0xFFC00000))
+    TaxRow("(2)", "छूट धारा 87(A) (5 लाख तक कर योग्य आय पर अधिकतम 12,500/-)", fmt(oldTax.rebate87A))
+    TaxRow("(3)", "शेष आयकर (1 - 2)", fmt(oldTax.balanceTax), bold = true, color = Color(0xFFC00000))
+    TaxRow("(4)", "शिक्षा एवं चिकित्सा उपकर ${config.cessPercent}% (आयकर पर)", fmt(oldTax.cess4Percent))
+    TaxRow("16", "कुल आयकर (3 + 4)", fmt(oldTax.totalTaxWithCess), bold = true, color = Color(0xFFC00000))
+    TaxRow("17", "घटाइये :- राहत धारा 89 के तहत", fmt(oldTax.reliefSec89))
+    TaxRow("18", "कुल शेष आयकर", fmt(oldTax.totalTaxLiability), bold = true, color = Color(0xFFC00000))
+    TaxRow("19", "आयकर कटौती का विवरण: सितम्बर तक ₹${fmt(oldTax.tdsUptoSep)} | अक्टू–दिस ₹${fmt(oldTax.tdsOctToDec)} | जन ₹${fmt(oldTax.tdsJan)} | फर ₹${fmt(oldTax.tdsFeb)} | अन्य ₹${fmt(oldTax.tdsOtherBillsAndAdvance)}", fmt(oldTax.totalTaxDeposited), bold = true, color = Color(0xFF0070C0))
     TaxRow(
         sn = "Pay",
-        label = oldTax.payableLabel,
+        label = "${oldTax.payableLabel} (Old Tax Regime)",
         value = fmt(oldTax.payableOrRefundable),
         bold = true,
         color = statusRowColor,

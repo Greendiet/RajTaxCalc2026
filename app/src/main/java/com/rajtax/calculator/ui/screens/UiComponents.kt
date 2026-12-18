@@ -134,7 +134,14 @@ fun NumberInputField(
     allowNegative: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    var text by remember(value) { mutableStateOf(if (value == 0L) "" else value.toString()) }
+    var text by remember { mutableStateOf(if (value == 0L) "" else value.toString()) }
+    androidx.compose.runtime.LaunchedEffect(value) {
+        val currentParsed = text.toLongOrNull() ?: 0L
+        val keepBareMinus = allowNegative && text == "-" && value == 0L
+        if (!keepBareMinus && currentParsed != value) {
+            text = if (value == 0L) "" else value.toString()
+        }
+    }
     OutlinedTextField(
         value = text,
         onValueChange = { raw ->

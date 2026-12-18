@@ -156,6 +156,8 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
             if (_currentBundle.value?.id == bundle.id) {
                 _currentBundle.value = null
                 _taxResult.value = null
+                _taxComparison.value = null
+                _lastImportNote.value = null
             }
         }
     }
@@ -300,23 +302,30 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun importBackupJson(jsonText: String): Int {
-        var importedCount = 0
-        viewModelScope.launch {
+        val bundles = runCatching {
             val trimmed = jsonText.trim()
             if (trimmed.startsWith("[")) {
                 val arr = JSONArray(trimmed)
-                for (i in 0 until arr.length()) {
-                    val bundle = ProfileJsonSerializer.fromJson(arr.getJSONObject(i).toString(), id = 0L)
-                    saveBundleToDb(bundle)
-                    importedCount++
+                (0 until arr.length()).map { i ->
+                    ProfileJsonSerializer.fromJson(arr.getJSONObject(i).toString(), id = 0L)
                 }
             } else {
-                val bundle = ProfileJsonSerializer.fromJson(trimmed, id = 0L)
-                saveBundleToDb(bundle)
-                importedCount++
+                listOf(ProfileJsonSerializer.fromJson(trimmed, id = 0L))
+            }
+        }.getOrDefault(emptyList())
+        if (bundles.isNotEmpty()) {
+            viewModelScope.launch {
+                var firstSaved: EmployeeProfileBundle? = null
+                bundles.forEach { bundle ->
+                    val newId = saveBundleToDb(bundle)
+                    if (firstSaved == null) firstSaved = bundle.copy(id = newId)
+                }
+                if (_currentBundle.value == null && firstSaved != null) {
+                    selectBundle(firstSaved!!)
+                }
             }
         }
-        return importedCount
+        return bundles.size
     }
 
     fun verifyControllerPassword(candidate: String): Boolean = configRepo.verifyPassword(candidate)

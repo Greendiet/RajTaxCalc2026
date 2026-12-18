@@ -653,10 +653,12 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onSaveCombinedPdf = {
                                         val latestB = vm.currentBundle.value ?: bundle
+                                        val cmp = vm.taxComparison.value
+                                        val regimeTag = if (cmp?.selectedRegime == SelectedTaxRegime.OLD) "OldRegime" else "NewRegime"
                                         val safeName = latestB.master.employeeName
                                             .ifBlank { "Employee" }
                                             .replace(Regex("[^A-Za-z0-9_]"), "_")
-                                        savePdfLauncher.launch("GA55A_Tax_${safeName}_${budgetConfig.fyFileSuffix}_${System.currentTimeMillis()}.pdf")
+                                        savePdfLauncher.launch("GA55A_Tax_${regimeTag}_${safeName}_${budgetConfig.fyFileSuffix}_${System.currentTimeMillis()}.pdf")
                                     },
                                     onShareCombinedPdf = {
                                         val latestB = vm.currentBundle.value ?: bundle

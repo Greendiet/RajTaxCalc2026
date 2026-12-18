@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -126,7 +127,7 @@ fun Ga55aScreen(
     val fmt = IndianFormat::format
     var editingRow by remember { mutableStateOf<Ga55aRow?>(null) }
     var editingCell by remember { mutableStateOf<CellEditTarget?>(null) }
-    var showCardView by remember { mutableStateOf(false) }
+    var showCardView by rememberSaveable { mutableStateOf(false) }
     var showBulkTdsDialog by remember { mutableStateOf(false) }
     var showBulkGpfDialog by remember { mutableStateOf(false) }
     var showQuickBillDialog by remember { mutableStateOf(false) }
