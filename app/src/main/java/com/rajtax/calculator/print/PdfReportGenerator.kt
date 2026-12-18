@@ -631,52 +631,45 @@ object PdfReportGenerator {
         val m = bundle.master
         val fmt = IndianFormat::format
 
-        val leftX = 18f
-        val totalW = A4_SHORT - 36f // 559 pt
+        val leftX = 24f
+        val totalW = A4_SHORT - 48f // 547 pt (24pt clean margin on both sides)
+        val snW = 20f
+        val rsW = 19f
+        val amtW = 69f
+        val mainX = leftX + snW
+        val rsX = leftX + totalW - rsW - amtW
+        val amtX = leftX + totalW - amtW
+        val mainW = rsX - mainX // 439 pt
 
         val ayStart = config.endYear
-        val ayEnd = (ayStart + 1) % 100
-        drawSingleLineFitCenter(canvas, "Office of the ${m.officeName}", leftX, 8f, totalW, 13f, 11.2f, COLOR_MAROON, bold = true)
+        val ayEndStr = ((ayStart + 1) % 100).toString().padStart(2, '0')
+        drawSingleLineFitCenter(canvas, "Office of the ${m.officeName}", leftX, 10f, totalW, 13f, 11.0f, COLOR_BLACK, bold = true)
         drawSingleLineFitCenter(
             canvas,
-            "आयकर गणना प्रपत्र वर्ष - ${config.fyLabel}  (कर निर्धारण वर्ष - $ayStart-${ayEnd.toString().padStart(2, '0')})  •  Old Tax Regime (${o.ageCategory.labelHi})",
+            "आयकर गणना प्रपत्र वर्ष - ${config.fyLabel}   ( कर निर्धारण वर्ष - $ayStart-$ayEndStr )",
             leftX,
-            21f,
-            totalW,
-            15f,
-            11.4f,
-            COLOR_PURPLE,
+            23f,
+            totalW - 92f,
+            13f,
+            10.2f,
+            COLOR_BLACK,
             bold = true
         )
+        drawSingleLineFitRight(canvas, "Old Tax Regime", leftX + totalW - 92f, 23f, 90f, 13f, 10.2f, COLOR_MAROON, bold = true)
 
-        val thinBorder = Paint().apply {
-            color = 0xFF334155.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 0.7f
-        }
-        val thickBorder = Paint().apply {
-            color = COLOR_BLACK
-            style = Paint.Style.STROKE
-            strokeWidth = 1.3f
-        }
-        val bgPaint = Paint().apply { color = COLOR_HDR_BG; style = Paint.Style.FILL }
-        val subtotalBg = Paint().apply { color = COLOR_SUBTOTAL_BG; style = Paint.Style.FILL }
-        val zebraBg = Paint().apply { color = COLOR_ZEBRA_BG; style = Paint.Style.FILL }
-        val yellowBg = Paint().apply { color = COLOR_SPECIAL_BG; style = Paint.Style.FILL }
+        val thinBorder = Paint().apply { color = COLOR_BLACK; style = Paint.Style.STROKE; strokeWidth = 0.6f }
+        val thickBorder = Paint().apply { color = COLOR_BLACK; style = Paint.Style.STROKE; strokeWidth = 1.25f }
+        val subtotalBg = Paint().apply { color = 0xFFF4F6FA.toInt(); style = Paint.Style.FILL }
 
-        val tableTop = 39f
+        val tableTop = 38f
         var y = tableTop
-        val snW = 28f
-        val amtW = 76f
-        val descW = totalW - snW - amtW
 
         // Row 1: Employee / Post / PAN (Excel COMPUTATION Row 3)
-        val r1H = 16f
+        val r1H = 15f
         val postFull = if (m.payLevel.isNotBlank()) "${m.employeePost} (${m.payLevel})" else m.employeePost
-        val r1Widths = floatArrayOf(snW, 68f, 152f, 28f, 140f, 34f, totalW - snW - 68f - 152f - 28f - 140f - 34f)
-        val r1Texts = listOf("1", "नाम कर्मचारी :", m.employeeName, "पद :", postFull, "PAN :", m.pan)
+        val r1Widths = floatArrayOf(snW, 65f, 138f, 26f, 118f, 30f, totalW - snW - 65f - 138f - 26f - 118f - 30f)
+        val r1Texts = listOf("1", "नाम कर्मचारी :-", m.employeeName, "पद :-", postFull, "PAN :", m.pan)
         val r1Colors = listOf(COLOR_BLACK, COLOR_BLACK, COLOR_BLUE, COLOR_BLACK, COLOR_BLUE, COLOR_BLACK, COLOR_LINK_BLUE)
-        canvas.drawRect(leftX, y, leftX + totalW, y + r1H, bgPaint)
         var rx = leftX
         r1Widths.forEachIndexed { idx, w ->
             canvas.drawRect(rx, y, rx + w, y + r1H, thinBorder)
@@ -692,200 +685,475 @@ object PdfReportGenerator {
         fun drawStdRow(
             sn: String,
             desc: String,
-            amt: String,
-            h: Float = 12f,
-            highlight: Boolean = false,
-            zebra: Boolean = false,
-            textColor: Int = COLOR_NAVY,
-            amtColor: Int = textColor
+            amt: Long,
+            h: Float = 11f,
+            alignRightDesc: Boolean = false,
+            shade: Boolean = false,
+            boldDesc: Boolean = false,
+            amtColor: Int = COLOR_BLACK
         ) {
-            when {
-                highlight -> canvas.drawRect(leftX, y, leftX + totalW, y + h, subtotalBg)
-                zebra -> canvas.drawRect(leftX, y, leftX + totalW, y + h, zebraBg)
+            if (shade) canvas.drawRect(leftX, y, leftX + totalW, y + h, subtotalBg)
+            canvas.drawRect(leftX, y, mainX, y + h, thinBorder)
+            if (sn.isNotEmpty()) drawSingleLineFitCenter(canvas, sn, leftX, y, snW, h, 7.5f, COLOR_BLACK, true)
+            canvas.drawRect(mainX, y, rsX, y + h, thinBorder)
+            if (alignRightDesc) {
+                drawSingleLineFitRight(canvas, desc, mainX + 3f, y, mainW - 8f, h, 7.7f, COLOR_BLACK, boldDesc)
+            } else {
+                drawSingleLineFitLeft(canvas, desc, mainX + 4f, y, mainW - 8f, h, 7.7f, COLOR_BLACK, boldDesc)
             }
-            canvas.drawRect(leftX, y, leftX + snW, y + h, thinBorder)
-            drawSingleLineFitCenter(canvas, sn, leftX, y, snW, h, 7.6f, COLOR_BLACK, highlight || sn.isNotBlank())
-            canvas.drawRect(leftX + snW, y, leftX + snW + descW, y + h, thinBorder)
-            drawSingleLineFitLeft(canvas, desc, leftX + snW + 4f, y, descW - 8f, h, 7.9f, textColor, highlight)
-            canvas.drawRect(leftX + snW + descW, y, leftX + totalW, y + h, thinBorder)
-            drawSingleLineFitRight(canvas, amt, leftX + snW + descW + 3f, y, amtW - 7f, h, 8.1f, amtColor, true)
+            canvas.drawRect(rsX, y, amtX, y + h, thinBorder)
+            drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, h, 7.4f, COLOR_BLACK, false)
+            canvas.drawRect(amtX, y, leftX + totalW, y + h, thinBorder)
+            drawSingleLineFitRight(canvas, fmt(amt), amtX + 2f, y, amtW - 5f, h, 8.0f, amtColor, true)
             y += h
         }
 
-        // S.N. 2..6 (Salary, Sec 10, Sec 16/57)
-        drawStdRow("2", "आय : वर्ष ${config.fyLabel} में प्राप्त कुल आय (कर योग्य मूल्यों सहित)", fmt(o.grossSalary), zebra = false)
-        drawStdRow("3", "गृह किराया धारा 10(13-A) (₹${fmt(o.hraExemptionSec10_13A)}) व धारा 10(14) (₹${fmt(o.otherExemptSec10_14)}) कर मुक्त भत्ते", fmt(o.totalExemptionsSec10), zebra = true)
-        drawStdRow("4", "शेष (2 - 3)", fmt(o.balanceSalaryAfterSec10), highlight = true, textColor = COLOR_BLUE)
-        drawStdRow("5(i)", "मनोरंजन भत्ता धारा 16(ii) (अधिकतम 5,000) : ₹${fmt(o.entertainmentAllow16ii)}   |   (ii) व्यवसाय कर 16(iii) (अधिकतम 2,500) : ₹${fmt(o.professionalTax16iii)}", fmt(o.entertainmentAllow16ii + o.professionalTax16iii), h = 11.5f)
-        drawStdRow("5(iii)", "पारिवारिक पेंशन मानक कटौती धारा 57 (अधिकतम 15,000)", fmt(o.familyPensionDedOld), h = 11.5f, zebra = true)
-        drawStdRow("5(iv)", "स्टैण्डर्ड डिडेक्शन (Standard Deduction) धारा 16(ia) 50,000 (अधिकतम)   [योग 5: ₹${fmt(o.totalSec16And57Deductions)}]", fmt(o.stdDeductionSec16), h = 11.5f)
-        drawStdRow("6", "शेष (4 - 5) शुद्ध वेतन आय", fmt(o.netSalaryIncome), highlight = true, textColor = COLOR_BLUE)
+        // Rows 2, 3, 4
+        drawStdRow("2", "आय : वर्ष ${config.fyLabel} में प्राप्त कुल आय ( कर योग्य मूल्यों सहित )", o.grossSalary)
+        drawStdRow("3", "गृह किराया धारा 10(13-A) ₹${fmt(o.hraExemptionSec10_13A)} व धारा 10(14) ₹${fmt(o.otherExemptSec10_14)} कर मुक्त भत्ते", o.totalExemptionsSec10)
+        drawStdRow("4", "शेष ( 2 - 3 )", o.balanceSalaryAfterSec10, alignRightDesc = true, shade = true, boldDesc = true)
 
-        // S.N. 7 House Property (Excel Row 12-15)
-        drawStdRow("7(अ)", "गृह सम्पति से प्राप्त किराया (अन्य गृह सम्पति आय: ₹${fmt(bundle.deductions.housePropertyIncome)})", fmt(o.receivedHouseRent), h = 11.5f)
-        drawStdRow("7(ब)", "घटाइये: किराये का 30% (₹${fmt(o.rentThirtyPercentDed)}) + गृह ऋण ब्याज 24(b) (₹${fmt(o.homeLoan24bClaimed)}) + गृह कर (₹${fmt(o.municipalHouseTax)})", fmt(o.totalHousePropDeduction), h = 11.5f, zebra = true)
-        drawStdRow("7", "शेष -/+ (7(अ) एवं योग 7(ब) का)   |   ब्याज/अन्य शेष (6+7): ₹${fmt(o.netSalaryIncome + o.housePropertyNetIncome)}", fmt(o.housePropertyNetIncome), h = 11.5f, highlight = true, textColor = COLOR_BLUE)
+        // Row 5 (spanning S.N. 5 & Right Total across 4 sub-rows)
+        val r5Top = y
+        val r5H = 10f
+        val r5SubValW = 64f
+        val r5SubLabelW = mainW - r5SubValW
+        val r5Items = listOf(
+            "(i) मनोरंजन भत्ता धारा 16 (ii) के अंतर्गत ( अधिकतम सीमा रु. 5,000 )" to o.entertainmentAllow16ii,
+            "(ii) व्यवसाय कर धारा 16 (iii) के अंतर्गत ( अधिकतम सीमा रु. 2,500 )" to o.professionalTax16iii,
+            "(iii) पारिवारिक पेंशन मानक कटौती धारा 57 के अंतर्गत ( अधिकतम सीमा रु. 15,000 )" to o.familyPensionDedOld,
+            "(iv) स्टैण्डर्ड डिडेक्शन (Standard Deduction) 50,000 (अधिकतम)" to o.stdDeductionSec16
+        )
+        r5Items.forEachIndexed { idx, (lbl, v) ->
+            canvas.drawRect(mainX, y, mainX + r5SubLabelW, y + r5H, thinBorder)
+            drawSingleLineFitLeft(canvas, lbl, mainX + 4f, y, r5SubLabelW - 8f, r5H, 7.2f, COLOR_BLACK, idx == 3)
+            canvas.drawRect(mainX + r5SubLabelW, y, rsX, y + r5H, thinBorder)
+            drawSingleLineFitCenter(canvas, fmt(v), mainX + r5SubLabelW, y, r5SubValW, r5H, 7.5f, COLOR_BLACK, v > 0L)
+            if (idx < 3) {
+                canvas.drawRect(rsX, y, leftX + totalW, y + r5H, thinBorder)
+            } else {
+                canvas.drawRect(rsX, y, amtX, y + r5H, thinBorder)
+                drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, r5H, 7.4f, COLOR_BLACK, false)
+                canvas.drawRect(amtX, y, leftX + totalW, y + r5H, thinBorder)
+                drawSingleLineFitRight(canvas, fmt(o.totalSec16And57Deductions), amtX + 2f, y, amtW - 5f, r5H, 7.9f, COLOR_BLACK, true)
+            }
+            y += r5H
+        }
+        canvas.drawRect(leftX, r5Top, mainX, y, thinBorder)
+        drawSingleLineFitCenter(canvas, "5", leftX, r5Top, snW, y - r5Top, 7.5f, COLOR_BLACK, true)
 
-        // S.N. 8, 9, 10 Other Income & Gross Total Income
-        drawStdRow("8", "बचत खाता ब्याज: ₹${fmt(o.savingBankInterest)}   |   अन्य स्रोत से आय: ₹${fmt(o.otherIncome)}", fmt(o.savingBankInterest + o.otherIncome), h = 11.5f)
-        drawStdRow("9", "FD व अन्य जमा ब्याज: ₹${fmt(o.fdOtherInterest)}   |   Bonds ब्याज: ₹${fmt(o.bondsInterest)}   [योग 8+9]", fmt(o.totalOtherIncomeSection9), h = 11.5f, zebra = true)
-        drawStdRow("10", "सकल आय (Gross Total Income)", fmt(o.grossTotalIncome), highlight = true, textColor = COLOR_MAROON)
+        // Row 6
+        drawStdRow("6", "शेष ( 4 - 5 )", o.netSalaryIncome, alignRightDesc = true, shade = true, boldDesc = true)
 
-        // S.N. 11(A) 80C 2-Column paired rows (exact Excel COMPUTATION C21:M31)
-        val hdr11H = 11.5f
-        canvas.drawRect(leftX, y, leftX + totalW, y + hdr11H, yellowBg)
-        canvas.drawRect(leftX, y, leftX + snW, y + hdr11H, thinBorder)
-        drawSingleLineFitCenter(canvas, "11", leftX, y, snW, hdr11H, 7.6f, COLOR_BLACK, true)
-        canvas.drawRect(leftX + snW, y, leftX + totalW - amtW, y + hdr11H, thinBorder)
-        drawSingleLineFitLeft(canvas, "(A) कटौतियाँ धारा 80C / 80CCC / 80CCD(1) — अधिकतम सीमा 1,50,000/- (धारा 80CCE)", leftX + snW + 4f, y, totalW - snW - amtW - 8f, hdr11H, 7.7f, COLOR_PURPLE, true)
-        canvas.drawRect(leftX + totalW - amtW, y, leftX + totalW, y + hdr11H, thinBorder)
-        drawSingleLineFitRight(canvas, "कुल ₹${fmt(o.total80cGrossRaw)}", leftX + totalW - amtW + 3f, y, amtW - 7f, hdr11H, 7.6f, COLOR_BLUE, true)
-        y += hdr11H
+        // Row 7 (House Property matching Excel Rows 12-15)
+        val r7Top = y
+        val r7_1H = 10.5f
+        val r7Split1 = mainX + 244f
+        val r7Split2 = mainX + 349f
+        canvas.drawRect(mainX, y, r7Split1, y + r7_1H, thinBorder)
+        drawSingleLineFitLeft(canvas, "गृह सम्पति से आय : (1) स्वयं के उपभोग में शून्य :-", mainX + 4f, y, 238f, r7_1H, 7.2f, COLOR_BLACK, false)
+        canvas.drawRect(r7Split1, y, r7Split2, y + r7_1H, thinBorder)
+        drawSingleLineFitCenter(canvas, "(2) प्राप्त किराया रु.", r7Split1, y, 105f, r7_1H, 7.2f, COLOR_BLACK, false)
+        canvas.drawRect(r7Split2, y, rsX, y + r7_1H, thinBorder)
+        drawSingleLineFitCenter(canvas, fmt(o.receivedHouseRent), r7Split2, y, rsX - r7Split2, r7_1H, 7.6f, COLOR_BLACK, true)
+        y += r7_1H
+
+        val r7_2Top = y
+        val r7_2H = 9.5f
+        val r7_3H = 10f
+        val hpLblW = 62f
+        val hpColsW = floatArrayOf(94f, 96f, 93f, mainW - hpLblW - 94f - 96f - 93f) // 94f
+        val hpHdrs = listOf("किराये का 30%", "गृह ऋण पर ब्याज", "गृह कर", "योग 7 (ब)")
+        val hpVals = listOf(fmt(o.rentThirtyPercentDed), fmt(o.homeLoan24bClaimed), fmt(o.municipalHouseTax), fmt(o.totalHousePropDeduction))
+        var hx = mainX + hpLblW
+        hpColsW.forEachIndexed { idx, w ->
+            canvas.drawRect(hx, y, hx + w, y + r7_2H, thinBorder)
+            drawSingleLineFitCenter(canvas, hpHdrs[idx], hx, y, w, r7_2H, 6.9f, COLOR_BLACK, false)
+            hx += w
+        }
+        y += r7_2H
+        hx = mainX + hpLblW
+        hpColsW.forEachIndexed { idx, w ->
+            canvas.drawRect(hx, y, hx + w, y + r7_3H, thinBorder)
+            drawSingleLineFitCenter(canvas, hpVals[idx], hx, y, w, r7_3H, 7.5f, COLOR_BLACK, true)
+            hx += w
+        }
+        y += r7_3H
+        canvas.drawRect(mainX, r7_2Top, mainX + hpLblW, y, thinBorder)
+        drawSingleLineFitCenter(canvas, "(ब) घटाइये", mainX, r7_2Top, hpLblW, y - r7_2Top, 7.1f, COLOR_BLACK, false)
+        // Merged right box for 7.1..7.3
+        canvas.drawRect(rsX, r7Top, leftX + totalW, y, thinBorder)
+
+        val r7_4H = 10.5f
+        canvas.drawRect(mainX, y, rsX, y + r7_4H, thinBorder)
+        drawSingleLineFitRight(canvas, "शेष -/+ ( 7(अ) एवं योग 7(ब) का ) :-", mainX + 3f, y, mainW - 8f, r7_4H, 7.4f, COLOR_BLACK, false)
+        canvas.drawRect(rsX, y, amtX, y + r7_4H, thinBorder)
+        drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, r7_4H, 7.4f, COLOR_BLACK, false)
+        canvas.drawRect(amtX, y, leftX + totalW, y + r7_4H, thinBorder)
+        drawSingleLineFitRight(canvas, fmt(o.housePropertyNetIncome), amtX + 2f, y, amtW - 5f, r7_4H, 7.8f, COLOR_BLACK, true)
+        y += r7_4H
+        canvas.drawRect(leftX, r7Top, mainX, y, thinBorder)
+        drawSingleLineFitCenter(canvas, "7", leftX, r7Top, snW, y - r7Top, 7.5f, COLOR_BLACK, true)
+
+        // Row 8 & 9: Other Income inline boxes (Excel Rows 16-17)
+        val r89H = 11f
+        val r8Cols = floatArrayOf(82f, 48f, 76f, 52f, mainW - 82f - 48f - 76f - 52f)
+        val r8Texts = listOf("बचत खाते पर ब्याज :", fmt(o.savingBankInterest), "अन्य स्रोत से आय :", fmt(o.otherIncome), "कुल शेष -/+ ( 6 एवं 7 ) :-")
+        canvas.drawRect(leftX, y, mainX, y + r89H, thinBorder)
+        drawSingleLineFitCenter(canvas, "8", leftX, y, snW, r89H, 7.5f, COLOR_BLACK, true)
+        rx = mainX
+        r8Cols.forEachIndexed { idx, w ->
+            canvas.drawRect(rx, y, rx + w, y + r89H, thinBorder)
+            when (idx) {
+                0, 2 -> drawSingleLineFitLeft(canvas, r8Texts[idx], rx + 3f, y, w - 5f, r89H, 7.1f, COLOR_BLACK, false)
+                1, 3 -> drawSingleLineFitCenter(canvas, r8Texts[idx], rx, y, w, r89H, 7.5f, COLOR_BLACK, true)
+                4 -> drawSingleLineFitRight(canvas, r8Texts[idx], rx + 2f, y, w - 6f, r89H, 7.2f, COLOR_BLACK, false)
+            }
+            rx += w
+        }
+        canvas.drawRect(rsX, y, amtX, y + r89H, thinBorder)
+        drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, r89H, 7.4f, COLOR_BLACK, false)
+        canvas.drawRect(amtX, y, leftX + totalW, y + r89H, thinBorder)
+        drawSingleLineFitRight(canvas, fmt(o.netSalaryIncome + o.housePropertyNetIncome), amtX + 2f, y, amtW - 5f, r89H, 7.9f, COLOR_BLACK, true)
+        y += r89H
+
+        val r9Cols = floatArrayOf(126f, 48f, 80f, 48f, mainW - 126f - 48f - 80f - 48f)
+        val r9Texts = listOf("एफडी व अन्य आय पर प्राप्त ब्याज राशि", fmt(o.fdOtherInterest), "Bonds से प्राप्त ब्याज", fmt(o.bondsInterest), "योग ( 8 + 9 )")
+        canvas.drawRect(leftX, y, mainX, y + r89H, thinBorder)
+        drawSingleLineFitCenter(canvas, "9", leftX, y, snW, r89H, 7.5f, COLOR_BLACK, true)
+        rx = mainX
+        r9Cols.forEachIndexed { idx, w ->
+            canvas.drawRect(rx, y, rx + w, y + r89H, thinBorder)
+            when (idx) {
+                0, 2 -> drawSingleLineFitLeft(canvas, r9Texts[idx], rx + 3f, y, w - 5f, r89H, 7.1f, COLOR_BLACK, false)
+                1, 3 -> drawSingleLineFitCenter(canvas, r9Texts[idx], rx, y, w, r89H, 7.5f, COLOR_BLACK, true)
+                4 -> drawSingleLineFitRight(canvas, r9Texts[idx], rx + 2f, y, w - 6f, r89H, 7.2f, COLOR_BLACK, false)
+            }
+            rx += w
+        }
+        canvas.drawRect(rsX, y, amtX, y + r89H, thinBorder)
+        drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, r89H, 7.4f, COLOR_BLACK, false)
+        canvas.drawRect(amtX, y, leftX + totalW, y + r89H, thinBorder)
+        drawSingleLineFitRight(canvas, fmt(o.totalOtherIncomeSection9), amtX + 2f, y, amtW - 5f, r89H, 7.9f, COLOR_BLACK, true)
+        y += r89H
+
+        // Row 10: Gross Total Income
+        drawStdRow("10", "सकल आय", o.grossTotalIncome, h = 11f, shade = true, boldDesc = true)
+
+        // Row 11: Section 80C/80CCC/80CCD(1) 2-column grid matching Excel COMPUTATION Rows 19-35
+        val r11Top = y
+        val r11HdrH = 9.5f
+        canvas.drawRect(mainX, y, leftX + totalW, y + r11HdrH, thinBorder)
+        drawSingleLineFitLeft(canvas, "घटाए कटौतियाँ :- धारा US 80C, 80CCC, 80CCD (1)", mainX + 4f, y, totalW - snW - 8f, r11HdrH, 7.4f, COLOR_BLACK, true)
+        y += r11HdrH
+
+        canvas.drawRect(mainX, y, leftX + totalW, y + r11HdrH, thinBorder)
+        drawSingleLineFitLeft(canvas, "(A) अधिकतम सीमा 1,50,000/- (धारा 80CCE), धारा 80CCD(2), तथा धारा 80CCD(1B) के अतिरिक्त", mainX + 4f, y, totalW - snW - 8f, r11HdrH, 7.1f, COLOR_BLACK, true)
+        y += r11HdrH
 
         val left80c = listOf(
-            "(i) राज्य बीमा (SI)" to o.ga55aSi,
-            "(ii) वेतन L.I.C." to o.ga55aLic,
-            "(iii) रा.ब.प. (NSC)" to o.nsc80C,
-            "(iv) लोक भविष्य निधि (PPF)" to o.ppf80C,
-            "(v) रा.ब. स्कीम (NSS)" to o.nss80C,
-            "(vi) GPF / GPF-2004" to o.ga55aGpf,
-            "(vii) सामूहिक बीमा (G.Ins.)" to o.ga55aGis,
-            "(viii) ULIP / वार्षिक प्लान" to o.ulip80C,
-            "(ix) गृह ऋण किस्त (HBA)" to o.hbaPrincipal80C,
-            "(x) जीवन बीमा (Extra LIC)" to o.extraLic80C,
-            "(xxi) अन्य 80C कटौती" to o.other80CItem
+            "(i)" to ("राज्य बीमा (SI)" to o.ga55aSi),
+            "(ii)" to ("L.I.C." to o.ga55aLic),
+            "(iii)" to ("राष्ट्रीय बचत पत्र (NSC)" to o.nsc80C),
+            "(iv)" to ("लोक भविष्य निधि (PPF)" to o.ppf80C),
+            "(v)" to ("राष्ट्रीय बचत पत्र स्कीम (NSS)" to o.nss80C),
+            "(vi)" to ("सामान्य प्रावधायी निधि GPF / GPF-2004" to o.ga55aGpf),
+            "(vii)" to ("सामूहिक बीमा प्रीमियम (G.Ins.)" to o.ga55aGis),
+            "(viii)" to ("यू एल आई पी / वार्षिक प्लान" to o.ulip80C),
+            "(ix)" to ("गृह ऋण किस्त (HBA Principal)" to o.hbaPrincipal80C),
+            "(x)" to ("जीवन बीमा (Extra LIC)" to o.extraLic80C),
+            "(xxi)" to ("उपरोक्त के अलावा अन्य कटौती (Other Ded.)" to o.other80CItem)
         )
         val right80c = listOf(
-            "(xi) ECPF u/s 80CCD(1)" to o.ecpf80Ccd1,
-            "(xii) पेंशन 80CCC" to o.pension80Ccc,
-            "(xiii) NSC अदत ब्याज" to o.nscInterest80C,
-            "(xiv) ट्यूशन फीस" to o.tuitionFee80C,
-            "(xv) ELSS स्कीम" to o.elss80C,
-            "(xvi) Deferred Annuity" to o.deferredAnnuity80C,
-            "(xvii) पी.एल.आई. (PLI)" to o.pli80C,
-            "(xviii) म्यूच्यूअल फण्ड" to o.mutualFund80C,
-            "(xix) सुकन्या समृद्धि (SSY)" to o.sukanya80C,
-            "(xx) 5 वर्ष FD (80C)" to o.fd5Yr80C,
-            "योग (i से xxi)" to o.total80cGrossRaw
+            "(xi)" to ("पेंशन योजना योगदान ECPF 80CCD(1)" to o.ecpf80Ccd1),
+            "(xii)" to ("पेंशन प्लान हेतु योगदान (80CCC)" to o.pension80Ccc),
+            "(xiii)" to ("राष्ट्रीय बचत पत्र पर अदत ब्याज" to o.nscInterest80C),
+            "(xiv)" to ("ट्यूशन फीस" to o.tuitionFee80C),
+            "(xv)" to ("इक्विटी लिंक सेविंग स्कीम (ELSS)" to o.elss80C),
+            "(xvi)" to ("स्थगत वार्षिकी (Deferred Annuity)" to o.deferredAnnuity80C),
+            "(xvii)" to ("पी.एल.आई. (PLI)" to o.pli80C),
+            "(xviii)" to ("म्यूच्यूअल फण्ड व अन्य 80C राशि" to o.mutualFund80C),
+            "(xix)" to ("सुकन्या समृद्धि योजना में जमा राशि" to o.sukanya80C),
+            "(xx)" to ("अन्य व 5 वर्ष फिक्स डिपोजिट" to o.fd5Yr80C),
+            "" to ("योग ( i से xxi )" to o.total80cGrossRaw)
         )
-        val pairW = (descW) / 2f
-        val pairAmtW = 52f
-        val pairLabelW = pairW - pairAmtW
-        val sub80cH = 10.5f
+        val gridTop = y
+        val sub80cH = 9.5f
+        val halfW = mainW / 2f // 219.5f
+        val pNoW = 19f
+        val pRsW = 14f
+        val pAmtW = 46f
+        val pDescW = halfW - pNoW - pRsW - pAmtW // 140.5f
+
         for (i in 0 until 11) {
-            if (i % 2 == 1) canvas.drawRect(leftX + snW, y, leftX + totalW - amtW, y + sub80cH, zebraBg)
-            canvas.drawRect(leftX, y, leftX + snW, y + sub80cH, thinBorder)
-            val lX = leftX + snW
-            val rX = lX + pairW
-            canvas.drawRect(lX, y, lX + pairLabelW, y + sub80cH, thinBorder)
-            canvas.drawRect(lX + pairLabelW, y, rX, y + sub80cH, thinBorder)
-            drawSingleLineFitLeft(canvas, left80c[i].first, lX + 3f, y, pairLabelW - 5f, sub80cH, 7.1f, COLOR_NAVY, false)
-            drawSingleLineFitRight(canvas, fmt(left80c[i].second), lX + pairLabelW + 2f, y, pairAmtW - 5f, sub80cH, 7.2f, COLOR_BLACK, left80c[i].second > 0L)
+            val lx = mainX
+            val rxHalf = mainX + halfW
+            canvas.drawRect(lx, y, lx + pNoW, y + sub80cH, thinBorder)
+            drawSingleLineFitCenter(canvas, left80c[i].first, lx, y, pNoW, sub80cH, 6.7f, COLOR_BLACK, false)
+            canvas.drawRect(lx + pNoW, y, lx + pNoW + pDescW, y + sub80cH, thinBorder)
+            drawSingleLineFitLeft(canvas, left80c[i].second.first, lx + pNoW + 2f, y, pDescW - 4f, sub80cH, 6.8f, COLOR_BLACK, false)
+            canvas.drawRect(lx + pNoW + pDescW, y, lx + pNoW + pDescW + pRsW, y + sub80cH, thinBorder)
+            drawSingleLineFitCenter(canvas, "रु.", lx + pNoW + pDescW, y, pRsW, sub80cH, 6.7f, COLOR_BLACK, false)
+            canvas.drawRect(lx + pNoW + pDescW + pRsW, y, rxHalf, y + sub80cH, thinBorder)
+            drawSingleLineFitRight(canvas, fmt(left80c[i].second.second), lx + pNoW + pDescW + pRsW + 1f, y, pAmtW - 4f, sub80cH, 7.1f, COLOR_BLACK, left80c[i].second.second > 0L)
 
-            canvas.drawRect(rX, y, rX + pairLabelW, y + sub80cH, thinBorder)
-            canvas.drawRect(rX + pairLabelW, y, leftX + totalW - amtW, y + sub80cH, thinBorder)
-            val isTot80c = i == 10
-            drawSingleLineFitLeft(canvas, right80c[i].first, rX + 3f, y, pairLabelW - 5f, sub80cH, 7.1f, if (isTot80c) COLOR_BLUE else COLOR_NAVY, isTot80c)
-            drawSingleLineFitRight(canvas, fmt(right80c[i].second), rX + pairLabelW + 2f, y, pairAmtW - 5f, sub80cH, 7.2f, if (isTot80c) COLOR_BLUE else COLOR_BLACK, isTot80c || right80c[i].second > 0L)
-
-            canvas.drawRect(leftX + totalW - amtW, y, leftX + totalW, y + sub80cH, thinBorder)
-            if (isTot80c) {
-                drawSingleLineFitCenter(canvas, "अधिकतम 1.50L", leftX + totalW - amtW, y, amtW, sub80cH, 7.0f, COLOR_PURPLE, true)
+            val isTot = i == 10
+            canvas.drawRect(rxHalf, y, rxHalf + pNoW, y + sub80cH, thinBorder)
+            if (!isTot) drawSingleLineFitCenter(canvas, right80c[i].first, rxHalf, y, pNoW, sub80cH, 6.7f, COLOR_BLACK, false)
+            canvas.drawRect(rxHalf + pNoW, y, rxHalf + pNoW + pDescW, y + sub80cH, thinBorder)
+            if (isTot) {
+                drawSingleLineFitRight(canvas, right80c[i].second.first, rxHalf + pNoW + 2f, y, pDescW - 4f, sub80cH, 7.0f, COLOR_BLACK, true)
+            } else {
+                drawSingleLineFitLeft(canvas, right80c[i].second.first, rxHalf + pNoW + 2f, y, pDescW - 4f, sub80cH, 6.8f, COLOR_BLACK, false)
             }
+            canvas.drawRect(rxHalf + pNoW + pDescW, y, rxHalf + pNoW + pDescW + pRsW, y + sub80cH, thinBorder)
+            drawSingleLineFitCenter(canvas, "रु.", rxHalf + pNoW + pDescW, y, pRsW, sub80cH, 6.7f, COLOR_BLACK, false)
+            canvas.drawRect(rxHalf + pNoW + pDescW + pRsW, y, rsX, y + sub80cH, thinBorder)
+            drawSingleLineFitRight(canvas, fmt(right80c[i].second.second), rxHalf + pNoW + pDescW + pRsW + 1f, y, pAmtW - 4f, sub80cH, 7.1f, COLOR_BLACK, isTot || right80c[i].second.second > 0L)
+
             y += sub80cH
         }
+        canvas.drawRect(rsX, gridTop, leftX + totalW, y, thinBorder)
 
-        drawStdRow("11A", "अधिकतम कटौती राशि 1.50 लाख तक (80C + 80CCC + 80CCD(1))", fmt(o.sec80cEligible), h = 11.5f, highlight = true, textColor = COLOR_BLUE)
-        drawStdRow("11B", "(B) धारा 80CCD(2) नियोक्ता NPS: ₹${fmt(o.sec80ccd2EmployerNps)}   |   80CCD(1B) (अधिकतम 50,000): ₹${fmt(o.sec80ccd1bEligible)}", fmt(o.sec80ccd2EmployerNps + o.sec80ccd1bEligible), h = 11.5f)
-        drawStdRow("11", "योग 11 (A + B)", fmt(o.totalSection11AB), h = 11.5f, highlight = true, textColor = COLOR_BLUE)
-
-        // S.N. 12 Other Chapter VI-A (items 1..10 paired cleanly in 5 rows)
-        val hdr12H = 11f
-        canvas.drawRect(leftX, y, leftX + totalW, y + hdr12H, bgPaint)
-        canvas.drawRect(leftX, y, leftX + snW, y + hdr12H, thinBorder)
-        drawSingleLineFitCenter(canvas, "12", leftX, y, snW, hdr12H, 7.6f, COLOR_BLACK, true)
-        canvas.drawRect(leftX + snW, y, leftX + totalW - amtW, y + hdr12H, thinBorder)
-        drawSingleLineFitLeft(canvas, "अन्य कटौतियाँ (Chapter VI-A : धारा 80D से 80EEB)", leftX + snW + 4f, y, totalW - snW - amtW - 8f, hdr12H, 7.6f, COLOR_PURPLE, true)
-        canvas.drawRect(leftX + totalW - amtW, y, leftX + totalW, y + hdr12H, thinBorder)
-        y += hdr12H
-
-        val left12 = listOf(
-            "1. धारा 80D चिकित्सा बीमा" to o.sec80dEligible,
-            "2. धारा 80DD विकलांग आश्रित" to o.sec80ddEligible,
-            "3. धारा 80DDB विशिष्ट रोग" to o.sec80ddbEligible,
-            "4. धारा 80E शिक्षा ऋण ब्याज" to o.sec80eEligible,
-            "5. धारा 80G दान (क 100%+ख 50%)" to o.sec80gEligible
-        )
-        val right12 = listOf(
-            "6. धारा 80U शारीरिक असमर्थता" to o.sec80uEligible,
-            "7. धारा 80TTA/80TTB बचत ब्याज" to o.sec80ttaTtbEligible,
-            "8. धारा 80GGA वैज्ञानिक/विकास दान" to o.sec80ggaEligible,
-            "9. धारा 80EEA व अन्य" to o.sec80eeaOtherEligible,
-            "10. धारा 80EEB इलेक्ट्रिक वाहन" to o.sec80eebEligible
-        )
-        val sub12H = 10.8f
-        for (i in 0 until 5) {
-            if (i % 2 == 1) canvas.drawRect(leftX + snW, y, leftX + totalW - amtW, y + sub12H, zebraBg)
-            canvas.drawRect(leftX, y, leftX + snW, y + sub12H, thinBorder)
-            val lX = leftX + snW
-            val rX = lX + pairW
-            canvas.drawRect(lX, y, lX + pairLabelW, y + sub12H, thinBorder)
-            canvas.drawRect(lX + pairLabelW, y, rX, y + sub12H, thinBorder)
-            drawSingleLineFitLeft(canvas, left12[i].first, lX + 3f, y, pairLabelW - 5f, sub12H, 7.1f, COLOR_NAVY, false)
-            drawSingleLineFitRight(canvas, fmt(left12[i].second), lX + pairLabelW + 2f, y, pairAmtW - 5f, sub12H, 7.2f, COLOR_BLACK, left12[i].second > 0L)
-
-            canvas.drawRect(rX, y, rX + pairLabelW, y + sub12H, thinBorder)
-            canvas.drawRect(rX + pairLabelW, y, leftX + totalW - amtW, y + sub12H, thinBorder)
-            drawSingleLineFitLeft(canvas, right12[i].first, rX + 3f, y, pairLabelW - 5f, sub12H, 7.1f, COLOR_NAVY, false)
-            drawSingleLineFitRight(canvas, fmt(right12[i].second), rX + pairLabelW + 2f, y, pairAmtW - 5f, sub12H, 7.2f, COLOR_BLACK, right12[i].second > 0L)
-
-            canvas.drawRect(leftX + totalW - amtW, y, leftX + totalW, y + sub12H, thinBorder)
-            y += sub12H
+        val r11SubH = 10.5f
+        fun draw11Footer(label: String, amt: Long, alignR: Boolean = false, shade: Boolean = false) {
+            if (shade) canvas.drawRect(mainX, y, leftX + totalW, y + r11SubH, subtotalBg)
+            canvas.drawRect(mainX, y, rsX, y + r11SubH, thinBorder)
+            if (alignR) drawSingleLineFitRight(canvas, label, mainX + 3f, y, mainW - 8f, r11SubH, 7.4f, COLOR_BLACK, true)
+            else drawSingleLineFitLeft(canvas, label, mainX + 4f, y, mainW - 8f, r11SubH, 7.2f, COLOR_BLACK, false)
+            canvas.drawRect(rsX, y, amtX, y + r11SubH, thinBorder)
+            drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, r11SubH, 7.3f, COLOR_BLACK, false)
+            canvas.drawRect(amtX, y, leftX + totalW, y + r11SubH, thinBorder)
+            drawSingleLineFitRight(canvas, fmt(amt), amtX + 2f, y, amtW - 5f, r11SubH, 7.8f, COLOR_BLACK, true)
+            y += r11SubH
         }
-        drawStdRow("12", "कुल योग 12 (1 से 10 तक)", fmt(o.totalSection12Chapter6A), h = 11.5f, highlight = true, textColor = COLOR_BLUE)
-        drawStdRow("13", "कुल कटौती (11 + 12)", fmt(o.totalChapter6ADeductions), h = 11.5f, highlight = true, textColor = COLOR_BLUE)
-        drawStdRow("14", "कर योग्य आय (10 - 13)", fmt(o.taxableIncomeRaw), h = 11.5f, highlight = true, textColor = COLOR_MAROON)
-        drawStdRow("15", "कुल आय की राशि को सम्पूर्ण करना (दस के गुणांक में) धारा 288A", fmt(o.roundedTaxableIncome288A), h = 12f, highlight = true, textColor = COLOR_MAROON)
+        draw11Footer("अधिकतम कटौती राशि 1.50 लाख तक :-", o.sec80cEligible, alignR = true, shade = true)
+        draw11Footer("(B) घटाइये धारा 80CCD(2) नियोक्ता द्वारा पेंशन अंशदान की राशि (अधिकतम वेतन का 14%) पृथक से छूट", o.sec80ccd2EmployerNps)
+        draw11Footer("(B) घटाइये - धारा 80CCD(1B) नवीन पेंशन योजना में अतिरिक्त अंशदान (अधिकतम 50,000 रु.)", o.sec80ccd1bEligible)
+        draw11Footer("योग 11 ( A + B )", o.totalSection11AB, alignR = true, shade = true)
 
-        // S.N. 16..18 Old Regime Slabs & Computation
-        val exL = fmt(o.basicExemptionLimit)
-        drawStdRow("16", "पुरानी आयकर स्लैब — ${o.ageCategory.labelHi} (Up to ₹$exL : 0%)", "0", h = 11f, highlight = true, textColor = COLOR_PURPLE)
-        val slab2Label = if (o.basicExemptionLimit < 500_000L) "₹${fmt(o.basicExemptionLimit + 1L)} से ₹5,00,000 (5%)" else "₹5,00,000 तक (अति-वरिष्ठ 0%)"
-        drawStdRow("16(b)", slab2Label, fmt(o.slab5PercentTax), h = 11f)
-        drawStdRow("16(c)", "₹5,00,001 से ₹10,00,000 (20%)   |   ₹10,00,000 से अधिक (30%): ₹${fmt(o.slab30PercentTax)}", fmt(o.slab20PercentTax + o.slab30PercentTax), h = 11f, zebra = true)
-        drawStdRow("(1)", "योग आयकर (Slabs Total)", fmt(o.totalSlabTax), h = 11.5f, highlight = true, textColor = COLOR_MAROON)
-        drawStdRow("(2)", "छूट धारा 87(A) (5 लाख तक कर योग्य आय पर अधिकतम ₹12,500/-)", fmt(o.rebate87A), h = 11f)
-        drawStdRow("(3)", "शेष आयकर (1 - 2)", fmt(o.balanceTax), h = 11.5f, highlight = true, textColor = COLOR_MAROON)
-        drawStdRow("(4)", "शिक्षा एवं चिकित्सा उपकर ${config.cessPercent}% (आयकर पर)", fmt(o.cess4Percent), h = 11f)
-        drawStdRow("16", "कुल आयकर (3 + 4)", fmt(o.totalTaxWithCess), h = 11.5f, highlight = true, textColor = COLOR_MAROON)
-        drawStdRow("17", "घटाइये :- राहत धारा 89 के तहत", fmt(o.reliefSec89), h = 11f)
-        drawStdRow("18", "कुल शेष आयकर (Total Tax Liability)", fmt(o.totalTaxLiability), h = 12f, highlight = true, textColor = COLOR_MAROON)
+        canvas.drawRect(leftX, r11Top, mainX, y, thinBorder)
+        drawSingleLineFitCenter(canvas, "11", leftX, r11Top, snW, y - r11Top, 7.5f, COLOR_BLACK, true)
 
-        // S.N. 19 TDS Breakdown 5 columns + Total (Excel COMPUTATION Row 68-69; sums to totalW = 559f)
-        val tdsHdrH = 16f
-        val tdsValH = 13.5f
-        val tdsColsW = floatArrayOf(snW, 91f, 94f, 88f, 88f, 94f, amtW)
-        val tdsHeaders = listOf("19", "सितम्बर तक\nकुल TDS", "अक्टू–दिसम्बर\nकुल TDS", "जनवरी\n${config.endYear} TDS", "फरवरी\n${config.endYear} TDS", "अन्य बिल /\nअग्रिम TDS", "कुलयोग\nकॉलम 19")
-        val tdsVals = listOf("TDS", fmt(o.tdsUptoSep), fmt(o.tdsOctToDec), fmt(o.tdsJan), fmt(o.tdsFeb), fmt(o.tdsOtherBillsAndAdvance), fmt(o.totalTaxDeposited))
-        canvas.drawRect(leftX, y, leftX + totalW, y + tdsHdrH, bgPaint)
-        var tx = leftX
-        tdsColsW.forEachIndexed { idx, w ->
-            canvas.drawRect(tx, y, tx + w, y + tdsHdrH, thinBorder)
-            drawMultilineCenter(canvas, tdsHeaders[idx], tx + 2f, y, w - 4f, tdsHdrH, 6.7f, COLOR_NAVY, bold = true)
+        // Row 12: Other Chapter VI-A items 1..10 (single column wide lines matching Sample PDF!)
+        val r12Top = y
+        val r12HdrH = 9.5f
+        canvas.drawRect(mainX, y, leftX + totalW, y + r12HdrH, thinBorder)
+        drawSingleLineFitLeft(canvas, "अन्य कटौतियाँ", mainX + 4f, y, totalW - snW - 8f, r12HdrH, 7.4f, COLOR_BLACK, true)
+        y += r12HdrH
+
+        val ch12Items = listOf(
+            "1. धारा 80 D चिकित्सा बीमा प्रीमियम (स्वयं/पत्नी/बच्चे रु. 25,000, माता-पिता रु. 25,000, सीनियर रु. 50,000)" to o.sec80dEligible,
+            "2. धारा 80DD विकलांग आश्रितों के चिकित्सा उपचार (अधिकतम 75,000 तथा 80% या अधिक विकलांगता पर 1,25,000)" to o.sec80ddEligible,
+            "3. धारा 80DDB विशिष्ट रोगों के उपचार हेतु छूट (अधिकतम रु. 40,000, सीनियर सिटीजन हेतु रु. 1,00,000)" to o.sec80ddbEligible,
+            "4. धारा 80E उच्च शिक्षा हेतु लिए गए ऋण का ब्याज" to o.sec80eEligible,
+            "5. धारा 80G धर्मार्थ संस्थाओं आदि को दिए दान (क श्रेणी में 100% एवं ख श्रेणी में 50%)" to o.sec80gEligible,
+            "6. धारा 80U स्थाई रूप से शारीरिक असमर्थता की दशा में (अधिकतम 75,000 / 1,25,000)" to o.sec80uEligible,
+            "7. धारा 80TTA बचत खाते पर ब्याज 10,000 तक एवं धारा 80TTB (वरिष्ठ नागरिकों हेतु 50,000 तक)" to o.sec80ttaTtbEligible,
+            "8. धारा 80GGA अनुमोदित वैज्ञानिक, सामाजिक, ग्रामीण विकास आदि हेतु दिया गया दान" to o.sec80ggaEligible,
+            "9. US 80EEA (Home Loan Interest) & Others" to o.sec80eeaOtherEligible,
+            "10. US 80EEB Deduction in respect of purchase of electric vehicle." to o.sec80eebEligible
+        )
+        val r12RowH = 9.8f
+        ch12Items.forEach { (lbl, v) ->
+            canvas.drawRect(mainX, y, rsX, y + r12RowH, thinBorder)
+            drawSingleLineFitLeft(canvas, lbl, mainX + 4f, y, mainW - 8f, r12RowH, 7.0f, COLOR_BLACK, false)
+            canvas.drawRect(rsX, y, amtX, y + r12RowH, thinBorder)
+            drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, r12RowH, 7.0f, COLOR_BLACK, false)
+            canvas.drawRect(amtX, y, leftX + totalW, y + r12RowH, thinBorder)
+            drawSingleLineFitRight(canvas, fmt(v), amtX + 2f, y, amtW - 5f, r12RowH, 7.5f, COLOR_BLACK, true)
+            y += r12RowH
+        }
+        canvas.drawRect(mainX, y, leftX + totalW, y + 10.5f, subtotalBg)
+        canvas.drawRect(mainX, y, rsX, y + 10.5f, thinBorder)
+        drawSingleLineFitRight(canvas, "कुल योग 12 ( 1 से 10 तक )", mainX + 3f, y, mainW - 8f, 10.5f, 7.3f, COLOR_BLACK, true)
+        canvas.drawRect(rsX, y, amtX, y + 10.5f, thinBorder)
+        drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, 10.5f, 7.3f, COLOR_BLACK, false)
+        canvas.drawRect(amtX, y, leftX + totalW, y + 10.5f, thinBorder)
+        drawSingleLineFitRight(canvas, fmt(o.totalSection12Chapter6A), amtX + 2f, y, amtW - 5f, 10.5f, 7.8f, COLOR_BLACK, true)
+        y += 10.5f
+        canvas.drawRect(leftX, r12Top, mainX, y, thinBorder)
+        drawSingleLineFitCenter(canvas, "12", leftX, r12Top, snW, y - r12Top, 7.5f, COLOR_BLACK, true)
+
+        // Rows 13, 14, 15
+        drawStdRow("13", "कुल कटौती ( 11 + 12 )", o.totalChapter6ADeductions, h = 10.5f, boldDesc = true)
+        drawStdRow("14", "कर योग्य आय ( 10 - 13 )", o.taxableIncomeRaw, h = 10.5f, boldDesc = true)
+        drawStdRow("15", "कुल आय की राशि को सम्पूर्ण करना ( दस के गुणांक में ) धारा 288A", o.roundedTaxableIncome288A, h = 10.5f, shade = true, boldDesc = true)
+
+        // Row 16: Old & New Slabs Side-by-Side (matching Sample PDF) + Tax Calculation
+        val r16Top = y
+        val r16HdrH = 9.5f
+        canvas.drawRect(mainX, y, leftX + totalW, y + r16HdrH, thinBorder)
+        drawSingleLineFitLeft(canvas, "आयकर की गणना उपर्युक्त कॉलम 15 के आधार पर", mainX + 4f, y, totalW - snW - 8f, r16HdrH, 7.3f, COLOR_BLACK, true)
+        y += r16HdrH
+
+        val oldBoxW = 220f
+        val newBoxW = mainW - oldBoxW // 219f
+        val oldPctW = 36f
+        val newPctW = 36f
+        val oldLblW = oldBoxW - oldPctW
+        val newLblW = newBoxW - newPctW
+
+        val slabHdrH = 10f
+        canvas.drawRect(mainX, y, mainX + oldBoxW, y + slabHdrH, thinBorder)
+        drawSingleLineFitCenter(canvas, "पुरानी आयकर स्लैब (${o.ageCategory.labelHi})", mainX, y, oldBoxW, slabHdrH, 7.1f, COLOR_BLACK, true)
+        canvas.drawRect(mainX + oldBoxW, y, rsX, y + slabHdrH, thinBorder)
+        drawSingleLineFitCenter(canvas, "नयी आयकर स्लैब (संदर्भ)", mainX + oldBoxW, y, newBoxW, slabHdrH, 7.1f, COLOR_BLACK, true)
+        canvas.drawRect(rsX, y, leftX + totalW, y + slabHdrH, thinBorder)
+        y += slabHdrH
+
+        val oldSlabsUi = when (o.ageCategory) {
+            OldRegimeAgeCategory.UNDER_60 -> listOf(
+                Triple("Up to Rs. 2,50,000", "0%", o.slab0ToExemptionTax),
+                Triple("2,50,001 to 5,00,000", "5%", o.slab5PercentTax),
+                Triple("5,00,001 to 10,00,000", "20%", o.slab20PercentTax),
+                Triple("Above 10,00,000", "30%", o.slab30PercentTax),
+                Triple("", "", -1L), Triple("", "", -1L), Triple("", "", -1L)
+            )
+            OldRegimeAgeCategory.SENIOR_60_80 -> listOf(
+                Triple("Up to Rs. 3,00,000", "0%", o.slab0ToExemptionTax),
+                Triple("3,00,001 to 5,00,000", "5%", o.slab5PercentTax),
+                Triple("5,00,001 to 10,00,000", "20%", o.slab20PercentTax),
+                Triple("Above 10,00,000", "30%", o.slab30PercentTax),
+                Triple("", "", -1L), Triple("", "", -1L), Triple("", "", -1L)
+            )
+            OldRegimeAgeCategory.SUPER_SENIOR_80_PLUS -> listOf(
+                Triple("Up to Rs. 5,00,000", "0%", o.slab0ToExemptionTax),
+                Triple("5,00,001 to 10,00,000", "20%", o.slab20PercentTax),
+                Triple("Above 10,00,000", "30%", o.slab30PercentTax),
+                Triple("", "", -1L), Triple("", "", -1L), Triple("", "", -1L), Triple("", "", -1L)
+            )
+        }
+        val newSlabsRef = listOf(
+            "Up to Rs. 4,00,000" to "0%",
+            "4,00,001 to 8,00,000" to "5%",
+            "8,00,001 to 12,00,000" to "10%",
+            "12,00,001 to 16,00,000" to "15%",
+            "16,00,001 to 20,00,000" to "20%",
+            "20,00,001 to 24,00,000" to "25%",
+            "Above 24,00,000" to "30%"
+        )
+        val slabRowH = 9.2f
+        for (i in 0 until 7) {
+            val (oLbl, oPct, oTax) = oldSlabsUi[i]
+            val (nLbl, nPct) = newSlabsRef[i]
+            canvas.drawRect(mainX, y, mainX + oldLblW, y + slabRowH, thinBorder)
+            if (oLbl.isNotEmpty()) drawSingleLineFitCenter(canvas, oLbl, mainX, y, oldLblW, slabRowH, 6.8f, COLOR_BLACK, false)
+            canvas.drawRect(mainX + oldLblW, y, mainX + oldBoxW, y + slabRowH, thinBorder)
+            if (oPct.isNotEmpty()) drawSingleLineFitCenter(canvas, oPct, mainX + oldLblW, y, oldPctW, slabRowH, 6.8f, COLOR_BLACK, false)
+
+            canvas.drawRect(mainX + oldBoxW, y, mainX + oldBoxW + newLblW, y + slabRowH, thinBorder)
+            drawSingleLineFitCenter(canvas, nLbl, mainX + oldBoxW, y, newLblW, slabRowH, 6.8f, COLOR_BLACK, false)
+            canvas.drawRect(mainX + oldBoxW + newLblW, y, rsX, y + slabRowH, thinBorder)
+            drawSingleLineFitCenter(canvas, nPct, mainX + oldBoxW + newLblW, y, newPctW, slabRowH, 6.8f, COLOR_BLACK, false)
+
+            canvas.drawRect(rsX, y, amtX, y + slabRowH, thinBorder)
+            canvas.drawRect(amtX, y, leftX + totalW, y + slabRowH, thinBorder)
+            if (oTax >= 0L) {
+                drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, slabRowH, 6.8f, COLOR_BLACK, false)
+                drawSingleLineFitRight(canvas, fmt(oTax), amtX + 2f, y, amtW - 5f, slabRowH, 7.3f, COLOR_BLACK, oTax > 0L)
+            }
+            y += slabRowH
+        }
+
+        // (1) योग आयकर
+        val s16H = 10.5f
+        canvas.drawRect(mainX, y, rsX, y + s16H, thinBorder)
+        drawSingleLineFitLeft(canvas, "(1) योग आयकर", mainX + 4f, y, mainW - 8f, s16H, 7.3f, COLOR_BLACK, true)
+        canvas.drawRect(rsX, y, amtX, y + s16H, thinBorder)
+        drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, s16H, 7.2f, COLOR_BLACK, false)
+        canvas.drawRect(amtX, y, leftX + totalW, y + s16H, thinBorder)
+        drawSingleLineFitRight(canvas, fmt(o.totalSlabTax), amtX + 2f, y, amtW - 5f, s16H, 7.8f, COLOR_BLACK, true)
+        y += s16H
+
+        // (2) छूट धारा 87(A) box
+        val r87H = 18f
+        val r87Cols = floatArrayOf(182f, 38f, 175f, mainW - 182f - 38f - 175f)
+        canvas.drawRect(mainX, y, mainX + r87Cols[0], y + r87H, thinBorder)
+        drawMultilineCenter(canvas, "(2) छूट धारा 87(A) (पुरानी स्लैब में 5 लाख तक की कर योग्य आय पर अधिकतम रु. 12,500/-)", mainX + 3f, y, r87Cols[0] - 6f, r87H, 6.3f, COLOR_BLACK, false)
+        canvas.drawRect(mainX + r87Cols[0], y, mainX + r87Cols[0] + r87Cols[1], y + r87H, thinBorder)
+        drawSingleLineFitCenter(canvas, fmt(o.rebate87A), mainX + r87Cols[0], y, r87Cols[1], r87H, 7.5f, COLOR_BLACK, true)
+        val mx = mainX + r87Cols[0] + r87Cols[1]
+        canvas.drawRect(mx, y, mx + r87Cols[2], y + r87H, thinBorder)
+        drawMultilineCenter(canvas, "Marginal relief benefit under section 115BAC(1)", mx + 3f, y, r87Cols[2] - 6f, r87H, 6.6f, COLOR_BLACK, false)
+        canvas.drawRect(mx + r87Cols[2], y, rsX, y + r87H, thinBorder)
+        drawSingleLineFitCenter(canvas, "0", mx + r87Cols[2], y, r87Cols[3], r87H, 7.5f, COLOR_BLACK, false)
+        canvas.drawRect(rsX, y, amtX, y + r87H, thinBorder)
+        drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, r87H, 7.2f, COLOR_BLACK, false)
+        canvas.drawRect(amtX, y, leftX + totalW, y + r87H, thinBorder)
+        drawSingleLineFitRight(canvas, fmt(o.rebate87A), amtX + 2f, y, amtW - 5f, r87H, 7.8f, COLOR_BLACK, true)
+        y += r87H
+
+        // (3), (4), कुल आयकर
+        canvas.drawRect(mainX, y, rsX, y + s16H, thinBorder)
+        drawSingleLineFitLeft(canvas, "(3) शेष आयकर ( 1 - 2 )", mainX + 4f, y, mainW - 8f, s16H, 7.3f, COLOR_BLACK, true)
+        canvas.drawRect(rsX, y, amtX, y + s16H, thinBorder)
+        drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, s16H, 7.2f, COLOR_BLACK, false)
+        canvas.drawRect(amtX, y, leftX + totalW, y + s16H, thinBorder)
+        drawSingleLineFitRight(canvas, fmt(o.balanceTax), amtX + 2f, y, amtW - 5f, s16H, 7.8f, COLOR_BLACK, true)
+        y += s16H
+
+        val cessNoW = 16f
+        canvas.drawRect(mainX, y, mainX + cessNoW, y + s16H, thinBorder)
+        drawSingleLineFitCenter(canvas, "4)", mainX, y, cessNoW, s16H, 7.1f, COLOR_BLACK, false)
+        canvas.drawRect(mainX + cessNoW, y, rsX, y + s16H, thinBorder)
+        drawSingleLineFitLeft(canvas, "शिक्षा एवं चिकित्सा उपकर ${config.cessPercent}% (आयकर पर)", mainX + cessNoW + 4f, y, mainW - cessNoW - 8f, s16H, 7.2f, COLOR_BLACK, false)
+        canvas.drawRect(rsX, y, amtX, y + s16H, thinBorder)
+        drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, s16H, 7.2f, COLOR_BLACK, false)
+        canvas.drawRect(amtX, y, leftX + totalW, y + s16H, thinBorder)
+        drawSingleLineFitRight(canvas, fmt(o.cess4Percent), amtX + 2f, y, amtW - 5f, s16H, 7.8f, COLOR_BLACK, true)
+        y += s16H
+
+        canvas.drawRect(mainX, y, leftX + totalW, y + s16H, subtotalBg)
+        canvas.drawRect(mainX, y, rsX, y + s16H, thinBorder)
+        drawSingleLineFitRight(canvas, "कुल आयकर ( 3 + 4 )", mainX + 3f, y, mainW - 8f, s16H, 7.4f, COLOR_BLACK, true)
+        canvas.drawRect(rsX, y, amtX, y + s16H, thinBorder)
+        drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, s16H, 7.2f, COLOR_BLACK, false)
+        canvas.drawRect(amtX, y, leftX + totalW, y + s16H, thinBorder)
+        drawSingleLineFitRight(canvas, fmt(o.totalTaxWithCess), amtX + 2f, y, amtW - 5f, s16H, 8.0f, COLOR_BLACK, true)
+        y += s16H
+
+        canvas.drawRect(leftX, r16Top, mainX, y, thinBorder)
+        drawSingleLineFitCenter(canvas, "16", leftX, r16Top, snW, y - r16Top, 7.5f, COLOR_BLACK, true)
+
+        // Rows 17 & 18
+        drawStdRow("17", "घटाइये :- राहत धारा 89 के तहत", o.reliefSec89, h = 10.5f)
+        drawStdRow("18", "कुल शेष आयकर", o.totalTaxLiability, h = 10.5f, shade = true, boldDesc = true)
+
+        // Row 19: TDS Breakdown 2-row table matching Excel Row 68-69
+        val r19Top = y
+        val tdsHdrH = 21f
+        val tdsValH = 12f
+        val tdsCols = floatArrayOf(95f, 72f, 78f, 64f, 64f, 66f, rsW + amtW) // sums to mainW + rsW + amtW = 527f
+        val tdsHdrs = listOf(
+            "आयकर कटौती\nका विवरण",
+            "सितम्बर ${config.startYear}\nतक कुल राशि",
+            "अक्टूम्बर ${config.yyStart} से\nदिसम्बर ${config.yyStart} कुल",
+            "जनवरी ${config.endYear}\nराशि",
+            "फरवरी ${config.endYear}\nराशि",
+            "टी.डी.एस.\nकी राशि",
+            "कुलयोग कॉलम 19"
+        )
+        val tdsVals = listOf("", fmt(o.tdsUptoSep), fmt(o.tdsOctToDec), fmt(o.tdsJan), fmt(o.tdsFeb), fmt(o.tdsOtherBillsAndAdvance), fmt(o.totalTaxDeposited))
+        var tx = mainX
+        tdsCols.forEachIndexed { idx, w ->
+            if (idx == 0) {
+                canvas.drawRect(tx, y, tx + w, y + tdsHdrH + tdsValH, thinBorder)
+                drawMultilineCenter(canvas, tdsHdrs[0], tx + 2f, y, w - 4f, tdsHdrH + tdsValH, 7.0f, COLOR_BLACK, bold = true)
+            } else {
+                canvas.drawRect(tx, y, tx + w, y + tdsHdrH, thinBorder)
+                drawMultilineCenter(canvas, tdsHdrs[idx], tx + 2f, y, w - 4f, tdsHdrH, 6.4f, COLOR_BLACK, bold = true)
+                canvas.drawRect(tx, y + tdsHdrH, tx + w, y + tdsHdrH + tdsValH, thinBorder)
+                drawSingleLineFitCenter(canvas, tdsVals[idx], tx, y + tdsHdrH, w, tdsValH, 7.8f, if (idx == 6) COLOR_TAX_BLUE else COLOR_BLACK, true)
+            }
             tx += w
         }
-        y += tdsHdrH
-        tx = leftX
-        tdsColsW.forEachIndexed { idx, w ->
-            canvas.drawRect(tx, y, tx + w, y + tdsValH, thinBorder)
-            val col = if (idx == 6) COLOR_TAX_BLUE else COLOR_BLACK
-            drawSingleLineFitCenter(canvas, tdsVals[idx], tx, y, w, tdsValH, 7.8f, col, idx == 0 || idx == 6)
-            tx += w
-        }
-        y += tdsValH
+        y += tdsHdrH + tdsValH
+        canvas.drawRect(leftX, r19Top, mainX, y, thinBorder)
+        drawSingleLineFitCenter(canvas, "19", leftX, r19Top, snW, y - r19Top, 7.5f, COLOR_BLACK, true)
 
         // Final Payable / Refundable Row (Red if Payable, Green if Refundable/Nil)
-        val payH = 18f
+        val payH = 15.5f
         val isPayable = o.payableOrRefundable > 0L
         val finalRowBg = Paint().apply {
             color = if (isPayable) COLOR_PAY_BG else COLOR_REFUND_BG
@@ -893,36 +1161,36 @@ object PdfReportGenerator {
         }
         val finalTextColor = if (isPayable) COLOR_MAROON else COLOR_GREEN
         canvas.drawRect(leftX, y, leftX + totalW, y + payH, finalRowBg)
-        canvas.drawRect(leftX, y, leftX + totalW - amtW, y + payH, thickBorder)
-        drawSingleLineFitRight(canvas, "${o.payableLabel} (Old Tax Regime)", leftX + 6f, y, (totalW - amtW) - 12f, payH, 9.4f, finalTextColor, true)
-        canvas.drawRect(leftX + totalW - amtW, y, leftX + totalW, y + payH, thickBorder)
-        drawSingleLineFitRight(canvas, fmt(o.payableOrRefundable), leftX + totalW - amtW + 4f, y, amtW - 8f, payH, 9.8f, finalTextColor, true)
+        canvas.drawRect(leftX, y, rsX, y + payH, thickBorder)
+        drawSingleLineFitRight(canvas, o.payableLabel, leftX + 6f, y, (rsX - leftX) - 12f, payH, 8.8f, finalTextColor, true)
+        canvas.drawRect(rsX, y, amtX, y + payH, thickBorder)
+        drawSingleLineFitCenter(canvas, "रु.", rsX, y, rsW, payH, 7.8f, finalTextColor, true)
+        canvas.drawRect(amtX, y, leftX + totalW, y + payH, thickBorder)
+        drawSingleLineFitRight(canvas, fmt(o.payableOrRefundable), amtX + 2f, y, amtW - 5f, payH, 9.0f, finalTextColor, true)
         y += payH
 
+        // Crisp outer frame
         canvas.drawRect(leftX, tableTop, leftX + totalW, y, thickBorder)
 
-        val sigY = y + 26f
-        drawSingleLineFitCenter(canvas, "Signature of Employee", leftX, sigY, totalW * 0.5f, 11f, 9.0f, COLOR_LINK_BLUE, true)
-        drawSingleLineFitCenter(canvas, "(${m.employeeName})", leftX, sigY + 11f, totalW * 0.5f, 11f, 8.2f, COLOR_BLACK, true)
-
-        drawSingleLineFitCenter(canvas, "Signature of DDO", leftX + totalW * 0.5f, sigY, totalW * 0.5f, 11f, 9.0f, COLOR_LINK_BLUE, true)
-        drawSingleLineFitCenter(canvas, "(${m.ddoName})", leftX + totalW * 0.5f, sigY + 11f, totalW * 0.5f, 11f, 8.2f, COLOR_BLACK, true)
-
-        val discTop = sigY + 25f
-        val discH = 26f
-        canvas.drawRect(leftX, discTop, leftX + totalW, discTop + discH, bgPaint)
-        canvas.drawRect(leftX, discTop, leftX + totalW, discTop + discH, thinBorder)
-        drawMultilineCenter(
+        // Note below table + Employee & DDO Signatures
+        drawSingleLineFitLeft(
             canvas,
-            "यह गणना पत्रक राजस्थान के शिक्षकों की उपयोगिता के लिए तैयार किया गया है। संकलन एवं गणना में पूर्ण सावधानी रखी गई है। फिर भी त्रुटि / किसी भी प्रकार की विभिन्नता की स्थिति में आयकर विभाग के नियम ही मान्य हैं।",
-            leftX + 6f,
-            discTop,
-            totalW - 12f,
-            discH,
-            7.4f,
+            "नोट :- पुरानी कर व्यवस्था में मानक कटौती 50,000/- तथा धारा 80C, HRA 10(13A), 80D, 24(b) व Chapter VI-A छूट मान्य हैं।",
+            leftX,
+            y + 3f,
+            totalW,
+            11f,
+            6.9f,
             COLOR_BLACK,
-            bold = true
+            bold = false
         )
+
+        val sigY = y + 32f
+        drawSingleLineFitCenter(canvas, "हस्ताक्षर कार्मिक / Employee Signature", leftX, sigY, totalW * 0.5f, 11f, 8.2f, COLOR_LINK_BLUE, true)
+        drawSingleLineFitCenter(canvas, "(${m.employeeName})", leftX, sigY + 11f, totalW * 0.5f, 11f, 7.8f, COLOR_BLACK, true)
+
+        drawSingleLineFitCenter(canvas, "हस्ताक्षर DDO / Signature of DDO", leftX + totalW * 0.5f, sigY, totalW * 0.5f, 11f, 8.2f, COLOR_LINK_BLUE, true)
+        drawSingleLineFitCenter(canvas, "(${m.ddoName})", leftX + totalW * 0.5f, sigY + 11f, totalW * 0.5f, 11f, 7.8f, COLOR_BLACK, true)
     }
 
     private fun textPaint(

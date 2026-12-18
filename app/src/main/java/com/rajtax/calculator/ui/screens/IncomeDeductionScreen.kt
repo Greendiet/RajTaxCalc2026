@@ -5,12 +5,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +28,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -52,7 +55,77 @@ import com.rajtax.calculator.model.SelectedTaxRegime
 import com.rajtax.calculator.model.TaxComparisonSummary
 
 @Composable
-fun IncomeDeductionScreen(
+fun NewRegimeDeductionScreen(
+    inputs: IncomeDeductionInputs,
+    comparison: TaxComparisonSummary? = null,
+    config: BudgetConfig = BudgetConfig.default(),
+    onUpdate: (IncomeDeductionInputs) -> Unit
+) {
+    val fmt = IndianFormat::format
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        LiveComparisonBanner(
+            comparison = comparison,
+            tabRegime = SelectedTaxRegime.NEW,
+            activeRegime = inputs.selectedRegime,
+            onActivateThisRegime = { onUpdate(inputs.copy(selectedRegime = SelectedTaxRegime.NEW)) },
+            fmt = fmt
+        )
+
+        SectionCard(
+            title = "नई कर व्यवस्था छूट (New Tax Regime • Sec 115BAC)",
+            icon = Icons.Default.Savings
+        ) {
+            DropdownSelector(
+                label = "1. New Regime स्टैण्डर्ड डिडक्शन धारा 16 (ia)",
+                selected = inputs.standardDeduction,
+                options = config.stdDeductionOptions,
+                displayText = { "₹${fmt(it)}" },
+                onSelected = { onUpdate(inputs.copy(standardDeduction = it)) }
+            )
+
+            NumberInputField(
+                label = "2. धारा 10(14) करमुक्त भत्ते (वाहन भत्ता अधिकतम ₹${fmt(config.sec10_14TransportMax)})",
+                value = inputs.exemptAllowancesSec10_14,
+                onValueChange = { onUpdate(inputs.copy(exemptAllowancesSec10_14 = it)) }
+            )
+
+            NumberInputField(
+                label = "3. धारा 80CCD(2) एनपीएस नियोक्ता अंशदान (upto ${config.npsMaxPercent}%)",
+                value = inputs.npsEmployerSec80CCD2,
+                onValueChange = { onUpdate(inputs.copy(npsEmployerSec80CCD2 = it)) }
+            )
+
+            NumberInputField(
+                label = "4. पारिवारिक पेंशन मानक कटौती धारा 57 (अधिकतम ₹${fmt(config.familyPensionMaxLimit)})",
+                value = inputs.familyPensionSec57,
+                onValueChange = { onUpdate(inputs.copy(familyPensionSec57 = it)) }
+            )
+
+            NumberInputField(
+                label = "5. नई कर व्यवस्था के तहत कोई अन्य छूट / कटौती",
+                value = inputs.otherNewRegimeDeduction,
+                onValueChange = { onUpdate(inputs.copy(otherNewRegimeDeduction = it)) }
+            )
+        }
+
+        CommonOtherIncomeAndTaxCard(
+            inputs = inputs,
+            includeHousePropertyNote = "6. गृह सम्पति से शुद्ध आय (किराया / अन्य)",
+            onUpdate = onUpdate
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+@Composable
+fun OldRegimeDeductionScreen(
     inputs: IncomeDeductionInputs,
     rows: List<Ga55aRow> = emptyList(),
     comparison: TaxComparisonSummary? = null,
@@ -80,7 +153,7 @@ fun IncomeDeductionScreen(
 
     var expandDetailed80C by rememberSaveable { mutableStateOf(false) }
     var expandChapter6A by rememberSaveable { mutableStateOf(false) }
-    var expandOldSalaryHouse by rememberSaveable { mutableStateOf(false) }
+    var expandInterestAndSec16 by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -88,52 +161,21 @@ fun IncomeDeductionScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        if (comparison != null) {
-            val isNewBetter = comparison.recommendedRegime == SelectedTaxRegime.NEW
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFECFDF5)),
-                border = BorderStroke(1.dp, Color(0xFF86EFAC)),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.CompareArrows,
-                            contentDescription = null,
-                            tint = Color(0xFF047857)
-                        )
-                        Text(
-                            text = " लाइव तुलना: New Tax ₹${fmt(comparison.newLiability)}  vs  Old Tax ₹${fmt(comparison.oldLiability)}",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            color = Color(0xFF065F46)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = if (comparison.savingsAmount == 0L) {
-                            "दोनों कर व्यवस्थाओं में कुल देय टैक्स बराबर है।"
-                        } else if (isNewBetter) {
-                            "✅ Best Choice: New Regime (₹${fmt(comparison.savingsAmount)} की बचत)"
-                        } else {
-                            "✅ Best Choice: Old Regime (₹${fmt(comparison.savingsAmount)} की बचत)"
-                        },
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF047857)
-                    )
-                }
-            }
-        }
+        LiveComparisonBanner(
+            comparison = comparison,
+            tabRegime = SelectedTaxRegime.OLD,
+            activeRegime = inputs.selectedRegime,
+            onActivateThisRegime = { onUpdate(inputs.copy(selectedRegime = SelectedTaxRegime.OLD)) },
+            fmt = fmt
+        )
 
-        // 1. Old Regime Core: Age, HRA 10(13A), 80C, 80CCD(1B), 80D, 24(b)
+        // 1. PF, LIC, Home Loan Principal & All 80C / 80CCD Deductions
         SectionCard(
-            title = "पुरानी कर व्यवस्था (Old Regime • मुख्य छूट व 80C)",
-            icon = Icons.Default.HealthAndSafety
+            title = "PF / PPF / LIC / होम लोन मूलधन व धारा 80C",
+            icon = Icons.Default.Savings
         ) {
             DropdownSelector(
-                label = "आयु वर्ग (Old Regime Slab & 80TTB के लिए)",
+                label = "आयु वर्ग (Old Regime Slab व 80TTB छूट के लिए)",
                 selected = inputs.ageCategory,
                 options = OldRegimeAgeCategory.entries,
                 displayText = { it.labelHi },
@@ -154,7 +196,7 @@ fun IncomeDeductionScreen(
                         color = Color(0xFF0F2D6B)
                     )
                     Text(
-                        text = "कुल मान्य 80C (धारा 80CCE): ₹${fmt(total80cEligible)} / ₹1,50,000 (शेष: ₹${fmt((150_000L - total80cEligible).coerceAtLeast(0L))})",
+                        text = "कुल मान्य 80C (धारा 80CCE): ₹${fmt(total80cEligible)} / ₹1,50,000 (शेष सीमा: ₹${fmt((150_000L - total80cEligible).coerceAtLeast(0L))})",
                         fontSize = 11.sp,
                         color = Color(0xFF1D4ED8)
                     )
@@ -162,13 +204,25 @@ fun IncomeDeductionScreen(
             }
 
             NumberInputField(
-                label = "अतिरिक्त / अन्य 80C (एकमुश्त या नीचे अलग-अलग मदें खोलें)",
+                label = "(iv) लोक भविष्य निधि (PPF — 80C)",
+                value = inputs.oldPpf80C,
+                onValueChange = { onUpdate(inputs.copy(oldPpf80C = it)) }
+            )
+
+            NumberInputField(
+                label = "(ix) गृह ऋण मूल किस्त (Home Loan Principal — 80C)",
+                value = inputs.oldHbaPrincipal80C,
+                onValueChange = { onUpdate(inputs.copy(oldHbaPrincipal80C = it)) }
+            )
+
+            NumberInputField(
+                label = "(xxi) अन्य अतिरिक्त 80C कटौती (Extra 80C)",
                 value = inputs.oldExtra80C,
                 onValueChange = { onUpdate(inputs.copy(oldExtra80C = it)) }
             )
 
             ExpandableHeaderBar(
-                title = "80C की विस्तृत मदें (PPF, NSC, ELSS, Tuition, PLI, HBA, SSY आदि)",
+                title = "अन्य 80C मदें (NSC, ELSS, Tuition, PLI, Extra LIC, SSY, FD आदि)",
                 badgeText = if (extra80cDetailedSum > 0L) "₹${fmt(extra80cDetailedSum)}" else "खोलें",
                 expanded = expandDetailed80C,
                 onToggle = { expandDetailed80C = !expandDetailed80C }
@@ -177,11 +231,9 @@ fun IncomeDeductionScreen(
             AnimatedVisibility(visible = expandDetailed80C) {
                 Column(modifier = Modifier.padding(top = 4.dp)) {
                     NumberInputField("(iii) राष्ट्रीय बचत पत्र (NSC)", inputs.oldNsc80C, { onUpdate(inputs.copy(oldNsc80C = it)) })
-                    NumberInputField("(iv) लोक भविष्य निधि (PPF)", inputs.oldPpf80C, { onUpdate(inputs.copy(oldPpf80C = it)) })
                     NumberInputField("(v) राष्ट्रीय बचत स्कीम (NSS)", inputs.oldNss80C, { onUpdate(inputs.copy(oldNss80C = it)) })
                     NumberInputField("(viii) ULIP / वार्षिक प्लान", inputs.oldUlip80C, { onUpdate(inputs.copy(oldUlip80C = it)) })
-                    NumberInputField("(ix) गृह ऋण मूल किस्त (HBA Principal)", inputs.oldHbaPrincipal80C, { onUpdate(inputs.copy(oldHbaPrincipal80C = it)) })
-                    NumberInputField("(x) जीवन बीमा (Extra LIC — वेतन के अतिरिक्त)", inputs.oldExtraLic80C, { onUpdate(inputs.copy(oldExtraLic80C = it)) })
+                    NumberInputField("(x) जीवन बीमा (Extra LIC — वेतन से अतिरिक्त)", inputs.oldExtraLic80C, { onUpdate(inputs.copy(oldExtraLic80C = it)) })
                     NumberInputField("(xi) पेंशन योजना योगदान ECPF u/s 80CCD(1)", inputs.oldEcpf80Ccd1, { onUpdate(inputs.copy(oldEcpf80Ccd1 = it)) })
                     NumberInputField("(xii) पेंशन प्लान योगदान u/s 80CCC", inputs.oldPension80Ccc, { onUpdate(inputs.copy(oldPension80Ccc = it)) })
                     NumberInputField("(xiii) NSC पर अदत ब्याज", inputs.oldNscInterest80C, { onUpdate(inputs.copy(oldNscInterest80C = it)) })
@@ -202,9 +254,21 @@ fun IncomeDeductionScreen(
             )
 
             NumberInputField(
-                label = "धारा 80D चिकित्सा बीमा प्रीमियम (स्वयं + माता-पिता)",
-                value = inputs.oldSec80D,
-                onValueChange = { onUpdate(inputs.copy(oldSec80D = it)) }
+                label = "धारा 80CCD(2) नियोक्ता NPS अंशदान (upto ${config.npsMaxPercent}%)",
+                value = inputs.npsEmployerSec80CCD2,
+                onValueChange = { onUpdate(inputs.copy(npsEmployerSec80CCD2 = it)) }
+            )
+        }
+
+        // 2. Home Loan 24(b), HRA 10(13A), House Property & Sec 16/57
+        SectionCard(
+            title = "होम लोन 24(b), HRA 10(13A) व धारा 16 कटौती",
+            icon = Icons.Default.HomeWork
+        ) {
+            NumberInputField(
+                label = "गृह ऋण ब्याज धारा 24(b) (स्व-अधिकृत/किराया, अधिकतम ₹2,00,000)",
+                value = inputs.oldHomeLoanInterest24b,
+                onValueChange = { onUpdate(inputs.copy(oldHomeLoanInterest24b = it)) }
             )
 
             NumberInputField(
@@ -252,9 +316,50 @@ fun IncomeDeductionScreen(
                 onValueChange = { onUpdate(inputs.copy(oldSec10_13aHraExempt = it)) }
             )
 
+            DropdownSelector(
+                label = "5(iv) Old Regime स्टैण्डर्ड डिडक्शन धारा 16(ia) (अधिकतम ₹50,000)",
+                selected = inputs.oldStdDeduction,
+                options = listOf(0L, 50_000L),
+                displayText = { "₹${fmt(it)}" },
+                onSelected = { onUpdate(inputs.copy(oldStdDeduction = it)) }
+            )
+
             ExpandableHeaderBar(
-                title = "अन्य Chapter VI-A (80DD, 80DDB, 80E, 80G, 80U, 80TTA/TTB, 80GGA, 80EEA/B)",
+                title = "धारा 16(ii)/(iii), प्राप्त किराया 7(अ), गृह कर, बैंक/FD/Bonds ब्याज",
                 badgeText = "विस्तृत",
+                expanded = expandInterestAndSec16,
+                onToggle = { expandInterestAndSec16 = !expandInterestAndSec16 }
+            )
+
+            AnimatedVisibility(visible = expandInterestAndSec16) {
+                Column(modifier = Modifier.padding(top = 4.dp)) {
+                    NumberInputField("धारा 10(14) अन्य करमुक्त भत्ते", inputs.exemptAllowancesSec10_14, { onUpdate(inputs.copy(exemptAllowancesSec10_14 = it)) })
+                    NumberInputField("5(i) मनोरंजन भत्ता धारा 16(ii) (अधिकतम ₹5,000)", inputs.oldEntertainmentAllow16ii, { onUpdate(inputs.copy(oldEntertainmentAllow16ii = it)) })
+                    NumberInputField("5(ii) व्यवसाय कर धारा 16(iii) (अधिकतम ₹2,500)", inputs.oldProfessionalTax16iii, { onUpdate(inputs.copy(oldProfessionalTax16iii = it)) })
+                    NumberInputField("5(iii) पारिवारिक पेंशन धारा 57 (Old max ₹15,000)", inputs.familyPensionSec57, { onUpdate(inputs.copy(familyPensionSec57 = it)) })
+                    NumberInputField("7(अ) गृह सम्पति से प्राप्त किराया (30% स्वतः घटेगा)", inputs.oldReceivedHouseRent, { onUpdate(inputs.copy(oldReceivedHouseRent = it)) })
+                    NumberInputField("7(ब) गृह कर (Municipal House Tax)", inputs.oldMunicipalHouseTax, { onUpdate(inputs.copy(oldMunicipalHouseTax = it)) })
+                    NumberInputField("8. बचत खाते पर ब्याज (Saving Bank Interest)", inputs.oldSavingBankInterest, { onUpdate(inputs.copy(oldSavingBankInterest = it)) })
+                    NumberInputField("9(a) एफडी व अन्य जमा पर ब्याज (FD Interest)", inputs.oldFdOtherInterest, { onUpdate(inputs.copy(oldFdOtherInterest = it)) })
+                    NumberInputField("9(b) Bonds से प्राप्त ब्याज", inputs.oldBondsInterest, { onUpdate(inputs.copy(oldBondsInterest = it)) })
+                }
+            }
+        }
+
+        // 3. Medical Insurance 80D & Other Chapter VI-A
+        SectionCard(
+            title = "चिकित्सा बीमा 80D व अन्य Chapter VI-A (12)",
+            icon = Icons.Default.HealthAndSafety
+        ) {
+            NumberInputField(
+                label = "12(1) धारा 80D चिकित्सा बीमा प्रीमियम (स्वयं + माता-पिता)",
+                value = inputs.oldSec80D,
+                onValueChange = { onUpdate(inputs.copy(oldSec80D = it)) }
+            )
+
+            ExpandableHeaderBar(
+                title = "80DD, 80DDB, 80E, 80G, 80U, 80TTA/TTB, 80GGA, 80EEA, 80EEB",
+                badgeText = "खोलें",
                 expanded = expandChapter6A,
                 onToggle = { expandChapter6A = !expandChapter6A }
             )
@@ -282,115 +387,134 @@ fun IncomeDeductionScreen(
             }
         }
 
-        // 2. Old Regime Salary Sec 16 & House Property S.N. 7 (matching Excel COMPUTATION Rows 7-15)
-        SectionCard(
-            title = "Old Regime: धारा 16 कटौती व गृह सम्पति 7(अ)/(ब)",
-            icon = Icons.Default.HomeWork
-        ) {
-            DropdownSelector(
-                label = "5(iv) Old Regime स्टैण्डर्ड डिडक्शन धारा 16(ia) (अधिकतम ₹50,000)",
-                selected = inputs.oldStdDeduction,
-                options = listOf(0L, 50_000L),
-                displayText = { "₹${fmt(it)}" },
-                onSelected = { onUpdate(inputs.copy(oldStdDeduction = it)) }
-            )
+        // 4. Shared Other Income / Relief 89 / Advance TDS
+        CommonOtherIncomeAndTaxCard(
+            inputs = inputs,
+            includeHousePropertyNote = "अन्य गृह सम्पति शुद्ध आय (यदि ऊपर प्राप्त किराया न भरा हो)",
+            onUpdate = onUpdate
+        )
 
-            NumberInputField(
-                label = "गृह ऋण ब्याज धारा 24(b) (स्व-अधिकृत/किराया, अधिकतम ₹2,00,000)",
-                value = inputs.oldHomeLoanInterest24b,
-                onValueChange = { onUpdate(inputs.copy(oldHomeLoanInterest24b = it)) }
-            )
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}
 
-            ExpandableHeaderBar(
-                title = "धारा 16(ii)/(iii), किराया आय 7(अ), गृह कर, बैंक/FD/Bonds ब्याज",
-                badgeText = "अतिरिक्त",
-                expanded = expandOldSalaryHouse,
-                onToggle = { expandOldSalaryHouse = !expandOldSalaryHouse }
-            )
-
-            AnimatedVisibility(visible = expandOldSalaryHouse) {
-                Column(modifier = Modifier.padding(top = 4.dp)) {
-                    NumberInputField("5(i) मनोरंजन भत्ता धारा 16(ii) (अधिकतम ₹5,000)", inputs.oldEntertainmentAllow16ii, { onUpdate(inputs.copy(oldEntertainmentAllow16ii = it)) })
-                    NumberInputField("5(ii) व्यवसाय कर धारा 16(iii) (अधिकतम ₹2,500)", inputs.oldProfessionalTax16iii, { onUpdate(inputs.copy(oldProfessionalTax16iii = it)) })
-                    NumberInputField("7(अ) गृह सम्पति से प्राप्त किराया (30% स्वतः घटेगा)", inputs.oldReceivedHouseRent, { onUpdate(inputs.copy(oldReceivedHouseRent = it)) })
-                    NumberInputField("7(ब) गृह कर (Municipal House Tax)", inputs.oldMunicipalHouseTax, { onUpdate(inputs.copy(oldMunicipalHouseTax = it)) })
-                    NumberInputField("8. बचत खाते पर ब्याज (Saving Bank Interest)", inputs.oldSavingBankInterest, { onUpdate(inputs.copy(oldSavingBankInterest = it)) })
-                    NumberInputField("9(a) एफडी व अन्य जमा पर ब्याज (FD Interest)", inputs.oldFdOtherInterest, { onUpdate(inputs.copy(oldFdOtherInterest = it)) })
-                    NumberInputField("9(b) Bonds से प्राप्त ब्याज", inputs.oldBondsInterest, { onUpdate(inputs.copy(oldBondsInterest = it)) })
+@Composable
+private fun LiveComparisonBanner(
+    comparison: TaxComparisonSummary?,
+    tabRegime: SelectedTaxRegime,
+    activeRegime: SelectedTaxRegime,
+    onActivateThisRegime: () -> Unit,
+    fmt: (Long) -> String
+) {
+    if (comparison == null) return
+    val isNewBetter = comparison.recommendedRegime == SelectedTaxRegime.NEW
+    val isThisTabActive = activeRegime == tabRegime
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFECFDF5)),
+        border = BorderStroke(1.dp, Color(0xFF86EFAC)),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.CompareArrows,
+                    contentDescription = null,
+                    tint = Color(0xFF047857)
+                )
+                Text(
+                    text = " न्यू: ₹${fmt(comparison.newLiability)}  vs  ओल्ड: ₹${fmt(comparison.oldLiability)}",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.5.sp,
+                    color = Color(0xFF065F46)
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (comparison.savingsAmount == 0L) {
+                        "दोनों व्यवस्थाओं में टैक्स बराबर है"
+                    } else if (isNewBetter) {
+                        "✅ Best Choice: New (₹${fmt(comparison.savingsAmount)} बचत)"
+                    } else {
+                        "✅ Best Choice: Old (₹${fmt(comparison.savingsAmount)} बचत)"
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF047857),
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                if (isThisTabActive) {
+                    Surface(
+                        color = Color(0xFF065F46),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = "PDF में सक्रिय ✓",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onActivateThisRegime,
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.height(28.dp)
+                    ) {
+                        Text(
+                            text = if (tabRegime == SelectedTaxRegime.OLD) "Old चुनें" else "New चुनें",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
+    }
+}
 
-        // 3. New & Common Deductions
-        SectionCard(
-            title = "नई व्यवस्था व सामान्य कटौतियाँ (New Regime Untouched)",
-            icon = Icons.Default.Savings
-        ) {
-            DropdownSelector(
-                label = "1. New Regime स्टैण्डर्ड डिडक्शन धारा 16 (ia)",
-                selected = inputs.standardDeduction,
-                options = config.stdDeductionOptions,
-                displayText = { "₹${fmt(it)}" },
-                onSelected = { onUpdate(inputs.copy(standardDeduction = it)) }
-            )
+@Composable
+private fun CommonOtherIncomeAndTaxCard(
+    inputs: IncomeDeductionInputs,
+    includeHousePropertyNote: String,
+    onUpdate: (IncomeDeductionInputs) -> Unit
+) {
+    SectionCard(
+        title = "अन्य आय, धारा 89 राहत व अग्रिम कर (Common)",
+        icon = Icons.Default.AccountBalanceWallet
+    ) {
+        NumberInputField(
+            label = includeHousePropertyNote,
+            value = inputs.housePropertyIncome,
+            onValueChange = { onUpdate(inputs.copy(housePropertyIncome = it)) },
+            allowNegative = true
+        )
 
-            NumberInputField(
-                label = "2. धारा 10(14) करमुक्त भत्ते (वाहन भत्ता अधिकतम ₹${fmt(config.sec10_14TransportMax)})",
-                value = inputs.exemptAllowancesSec10_14,
-                onValueChange = { onUpdate(inputs.copy(exemptAllowancesSec10_14 = it)) }
-            )
+        NumberInputField(
+            label = "अन्य स्रोत से आय (FD/बचत/ब्याज — दोनों में मान्य)",
+            value = inputs.otherIncome,
+            onValueChange = { onUpdate(inputs.copy(otherIncome = it)) }
+        )
 
-            NumberInputField(
-                label = "3. धारा 80CCD(2) एनपीएस नियोक्ता अंशदान (upto ${config.npsMaxPercent}% — दोनों व्यवस्थाओं में मान्य)",
-                value = inputs.npsEmployerSec80CCD2,
-                onValueChange = { onUpdate(inputs.copy(npsEmployerSec80CCD2 = it)) }
-            )
+        NumberInputField(
+            label = "धारा 89 के अन्तर्गत राहत (Relief u/s 89)",
+            value = inputs.reliefSec89,
+            onValueChange = { onUpdate(inputs.copy(reliefSec89 = it)) }
+        )
 
-            NumberInputField(
-                label = "4. पारिवारिक पेंशन मानक कटौती धारा 57 (New: ₹${fmt(config.familyPensionMaxLimit)}, Old: ₹15,000)",
-                value = inputs.familyPensionSec57,
-                onValueChange = { onUpdate(inputs.copy(familyPensionSec57 = it)) }
-            )
-
-            NumberInputField(
-                label = "5. नई कर व्यवस्था के तहत कोई अन्य छूट / कटौती",
-                value = inputs.otherNewRegimeDeduction,
-                onValueChange = { onUpdate(inputs.copy(otherNewRegimeDeduction = it)) }
-            )
-        }
-
-        // 4. Other Income, Sec 89 & Advance Tax
-        SectionCard(
-            title = "अन्य आय, राहत व अग्रिम कर (Other Income & Tax)",
-            icon = Icons.Default.AccountBalanceWallet
-        ) {
-            NumberInputField(
-                label = "6. अन्य गृह सम्पति से शुद्ध आय (यदि Old किराया ऊपर न भरा हो)",
-                value = inputs.housePropertyIncome,
-                onValueChange = { onUpdate(inputs.copy(housePropertyIncome = it)) },
-                allowNegative = true
-            )
-
-            NumberInputField(
-                label = "7. अन्य स्रोत से आय (FD/बचत/ब्याज — New & Old दोनों में)",
-                value = inputs.otherIncome,
-                onValueChange = { onUpdate(inputs.copy(otherIncome = it)) }
-            )
-
-            NumberInputField(
-                label = "8. धारा 89 के अन्तर्गत राहत (Relief u/s 89)",
-                value = inputs.reliefSec89,
-                onValueChange = { onUpdate(inputs.copy(reliefSec89 = it)) }
-            )
-
-            NumberInputField(
-                label = "9. वेतन बिल के अतिरिक्त आयकर कटौती (अग्रिम कर, TDS आदि)",
-                value = inputs.advanceTaxOtherTds,
-                onValueChange = { onUpdate(inputs.copy(advanceTaxOtherTds = it)) }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
+        NumberInputField(
+            label = "वेतन बिल के अतिरिक्त आयकर कटौती (अग्रिम कर, TDS आदि)",
+            value = inputs.advanceTaxOtherTds,
+            onValueChange = { onUpdate(inputs.copy(advanceTaxOtherTds = it)) }
+        )
     }
 }
 

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.AlertDialog
@@ -83,10 +84,11 @@ import com.rajtax.calculator.ui.screens.EmployeeListScreen
 import com.rajtax.calculator.ui.screens.ExtraPaymentsToOtherDialog
 import com.rajtax.calculator.ui.screens.Ga55aScreen
 import com.rajtax.calculator.ui.screens.IfmsImportPreviewDialog
-import com.rajtax.calculator.ui.screens.IncomeDeductionScreen
 import com.rajtax.calculator.ui.screens.MasterControllerAuthDialog
 import com.rajtax.calculator.ui.screens.MasterControllerDialog
 import com.rajtax.calculator.ui.screens.MasterDataScreen
+import com.rajtax.calculator.ui.screens.NewRegimeDeductionScreen
+import com.rajtax.calculator.ui.screens.OldRegimeDeductionScreen
 import com.rajtax.calculator.ui.screens.TaxPreviewScreen
 import com.rajtax.calculator.ui.screens.WelcomeCreatorDialog
 import com.rajtax.calculator.ui.theme.RajTaxTheme
@@ -118,7 +120,8 @@ class MainActivity : ComponentActivity() {
                     NavTabItem("Employees", Icons.Default.People),
                     NavTabItem("Master", Icons.Default.Badge),
                     NavTabItem("GA55A", Icons.Default.TableChart),
-                    NavTabItem("Deductions", Icons.Default.AccountBalanceWallet),
+                    NavTabItem("New Regime", Icons.Default.AccountBalanceWallet),
+                    NavTabItem("Old Regime", Icons.Default.Savings),
                     NavTabItem("Tax & Print", Icons.Default.PictureAsPdf)
                 )
 
@@ -470,7 +473,7 @@ class MainActivity : ComponentActivity() {
                     bottomBar = {
                         val t = taxResult
                         val cmp = taxComparison
-                        if (t != null && pagerState.currentPage in 1..3) {
+                        if (t != null && pagerState.currentPage in 1..4) {
                             val activeLiability = if (cmp?.selectedRegime == SelectedTaxRegime.OLD) {
                                 cmp.oldRegime.totalTaxLiability
                             } else {
@@ -489,7 +492,7 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        coroutineScope.launch { pagerState.animateScrollToPage(4) }
+                                        coroutineScope.launch { pagerState.animateScrollToPage(5) }
                                     }
                             ) {
                                 Row(
@@ -619,7 +622,16 @@ class MainActivity : ComponentActivity() {
                             } else EmptySelectionPrompt()
 
                             3 -> if (bundle != null) {
-                                IncomeDeductionScreen(
+                                NewRegimeDeductionScreen(
+                                    inputs = bundle.deductions,
+                                    comparison = taxComparison,
+                                    config = budgetConfig,
+                                    onUpdate = { vm.updateDeductions(it) }
+                                )
+                            } else EmptySelectionPrompt()
+
+                            4 -> if (bundle != null) {
+                                OldRegimeDeductionScreen(
                                     inputs = bundle.deductions,
                                     rows = bundle.rows,
                                     comparison = taxComparison,
@@ -628,7 +640,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             } else EmptySelectionPrompt()
 
-                            4 -> if (bundle != null && taxResult != null) {
+                            5 -> if (bundle != null && taxResult != null) {
                                 TaxPreviewScreen(
                                     bundle = bundle,
                                     tax = taxResult!!,
