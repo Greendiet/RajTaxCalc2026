@@ -203,6 +203,18 @@ fun Ga55aScreen(
                 onDismiss = onDismissImportNote
             )
         }
+        val sumGross = remember(rows) { rows.sumOf { it.grossSalary } }
+        val sumDed = remember(rows) { rows.sumOf { it.totalDeduction } }
+        val sumNet = remember(rows) { rows.sumOf { it.netPayment } }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            SummaryChip("कुल Gross", "₹${fmt(sumGross)}", Color(0xFFECFDF5), Color(0xFF047857), Modifier.weight(1f))
+            SummaryChip("कुल Deduction", "₹${fmt(sumDed)}", Color(0xFFEFF6FF), Color(0xFF1D4ED8), Modifier.weight(1f))
+            SummaryChip("कुल Net", "₹${fmt(sumNet)}", Color(0xFFFFFBEB), Color(0xFFB45309), Modifier.weight(1f))
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -356,9 +368,14 @@ fun Ga55aScreen(
 
                     // Horizontally Scrollable Data Columns
                     Column(modifier = Modifier.horizontalScroll(horizScroll)) {
-                        rows.forEach { row ->
+                        rows.forEachIndexed { rIdx, row ->
+                            val rowBg = when {
+                                row.isSpecialRow -> Color(0xFFFFFBEB)
+                                rIdx % 2 == 1 -> Color(0xFFF8FAFC)
+                                else -> Color.White
+                            }
                             Row(
-                                modifier = Modifier.background(if (row.isSpecialRow) Color(0xFFFFFBF0) else Color.White)
+                                modifier = Modifier.background(rowBg)
                             ) {
                                 Ga55aEditableColumn.ALLOWANCES.forEach { col ->
                                     DataCell(
@@ -457,7 +474,7 @@ fun Ga55aScreen(
     }
 
     if (showBulkTdsDialog) {
-        var tdsValue by remember { mutableStateOf(0L) }
+        var tdsValue by remember(showBulkTdsDialog) { mutableStateOf(firstRegularRow?.incomeTaxTds ?: 0L) }
         AlertDialog(
             onDismissRequest = { showBulkTdsDialog = false },
             title = { Text("12 माह (Mar-Feb) में समान TDS भरें") },
@@ -480,7 +497,7 @@ fun Ga55aScreen(
     }
 
     if (showBulkGpfDialog) {
-        var gpfValue by remember { mutableStateOf(0L) }
+        var gpfValue by remember(showBulkGpfDialog) { mutableStateOf(firstRegularRow?.gpf ?: 0L) }
         AlertDialog(
             onDismissRequest = { showBulkGpfDialog = false },
             title = { Text("12 माह (Mar-Feb) में समान GPF/GPF 2004 भरें") },
@@ -630,7 +647,21 @@ private fun Ga55aCardListView(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Gross: ₹${fmt(row.grossSalary)}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
                         Text("Ded: ₹${fmt(row.totalDeduction)}", fontSize = 11.5.sp, color = Color(0xFF334155))
-                        Text("ITax: ₹${fmt(row.incomeTaxTds)}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC00000))
+                        Text("Net: ₹${fmt(row.netPayment)}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF047857))
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("ITax/TDS: ₹${fmt(row.incomeTaxTds)}", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB91C1C))
+                        if (row.billInfo.isNotBlank()) {
+                            Text(
+                                text = "Bill: ${row.billInfo}",
+                                fontSize = 10.5.sp,
+                                color = Color(0xFF1D4ED8),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        }
                     }
                     val extras = buildList {
                         if (row.gpf > 0L) add("GPF: ₹${fmt(row.gpf)}")
@@ -815,6 +846,7 @@ private fun EditCellDialog(
                     }
 
                     if (!row.isSpecialRow && remainingRows.size in 2..11) {
+                        val lastLabel = remainingRows.lastOrNull()?.let { resolveDisplayLabel(it, headings) } ?: "Feb"
                         FilledTonalButton(
                             onClick = {
                                 onApplyBatch(remainingRows.associate { it.rowIndex to applyToRow(it) })
@@ -825,7 +857,7 @@ private fun EditCellDialog(
                             Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "$rowDisplay से Feb/2027 तक (${remainingRows.size} माह) भरें",
+                                text = "$rowDisplay से $lastLabel तक (${remainingRows.size} माह) भरें",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp
                             )
@@ -1021,4 +1053,28 @@ private fun QuickBillTvDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+private fun SummaryChip(
+    label: String,
+    value: String,
+    bg: Color,
+    fg: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(0.8.dp, fg.copy(alpha = 0.2f)),
+        modifier = modifier
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp)
+        ) {
+            Text(text = label, fontSize = 9.5.sp, color = fg.copy(alpha = 0.85f), fontWeight = FontWeight.Medium)
+            Text(text = value, fontSize = 11.5.sp, color = fg, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }

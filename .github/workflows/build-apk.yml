@@ -87,12 +87,12 @@ jobs:
           body: |
             <!-- versionCode:${{ env.APP_VERSION_CODE }} versionName:${{ env.APP_VERSION_NAME }} -->
             ### राजस्थान सरकार शिक्षा विभाग — आयकर गणना प्रपत्र (FY 2026-27)
-            - **IFMS 3.0 GA55A PDF Auto-Fill (Complex Supported)**: `SIL`, `ITax`, मल्टी-लाइन कटौती, बाकी महीनों की ऑटो-गणना व **Salary/Fixation Arrear/Other** के लिए Yes/No पॉपअप (`Other 1/2`)
+            - **Old + New Tax Regime & Side-by-Side Comparison**: `COMPUTATION` Excel फॉर्मेट में Old Regime गणना, Best Choice अनुशंसा और अलग-अलग `New Regime` व `Old Regime` कटौती टैब
+            - **IFMS 3.0 GA55A PDF Auto-Fill (Complex Supported)**: `SIL`, `ITax`, मल्टी-लाइन कटौती, `CCA`, बाकी महीनों की ऑटो-गणना व **Salary/Fixation Arrear/Other** के लिए Yes/No पॉपअप (`Other 1/2`)
             - **Excel-Style 1-Click Cell Fill (GA55A)**: किसी भी सेल/हेडर पर टैप कर 1 क्लिक में बाकी या सभी 12 माह में भरें
-            - **GitHub Auto-Update Pop-up**: नया वर्जन आने पर ऐप में ही अपडेट की सूचना व 1-क्लिक डाउनलोड (इंटरनेट केवल अपडेट हेतु)
-            - **Password-Protected Master Controller (`Rules 🔒`)**: बिना कोडिंग के आगामी वर्षों (FY), टैक्स स्लैब, 87(A), DA%, HRA%, बोनस, GPF व RGHS स्लैब बदलें
-            - **स्मार्ट Auto-Fill Cross-Check**: Checkbox से चुनें कि किस माह का डेटा अपडेट करना है (PDF GPF सुरक्षित)
-            - **Sticky GA55A Headers & Sharp Print PDF**: साफ़ हिंदी मात्रा, शार्प इंग्लिश फॉन्ट व A4 लेआउट
+            - **Play Protect Friendly Update Popup**: `REQUEST_INSTALL_PACKAGES` परमिशन हटाई गई — नया वर्जन आने पर ब्राउज़र से सुरक्षित डाउनलोड (इंटरनेट केवल अपडेट जाँचने हेतु)
+            - **Master Controller (`Rules 🔒`) & Modern UI**: पासवर्ड-सुरक्षित FY/टैक्स स्लैब/DA%/बोनस नियम, 80C प्रोग्रेस बार, ₹ लाइव फॉर्मेट प्रीव्यू व रिफंडेबल/देय हाईलाइट
+            - **Sticky GA55A Headers & Sharp Print PDF**: साफ़ हिंदी मात्रा, शार्प इंग्लिश फॉन्ट व A4 लेआउट (GA55A और New Regime स्ट्रक्चर यथावत)
             - **100% Offline & Safe**: सारी प्रक्रिया आपके डिवाइस पर ही होती है
             - Made by Ranu Vaishnav (GPS Kanwarura)
 

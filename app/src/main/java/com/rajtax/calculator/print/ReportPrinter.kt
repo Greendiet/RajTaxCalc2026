@@ -61,7 +61,15 @@ object ReportPrinter {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         }
-        activity.startActivity(Intent.createChooser(intent, if (share) "Share PDF" else "Open PDF"))
+        runCatching {
+            activity.startActivity(Intent.createChooser(intent, if (share) "Share PDF" else "Open PDF"))
+        }.onFailure {
+            android.widget.Toast.makeText(
+                activity,
+                "PDF खोलने के लिए कोई ऐप उपलब्ध नहीं मिला।",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     fun printGa55a(
@@ -76,7 +84,7 @@ object ReportPrinter {
             .setMediaSize(PrintAttributes.MediaSize.ISO_A4.asLandscape())
             .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
             .build()
-        printManager.print(jobName, VectorPdfPrintAdapter(jobName, landscape = true) { doc ->
+        printManager.print(jobName, VectorPdfPrintAdapter(jobName) { doc ->
             val info = PdfDocument.PageInfo.Builder(
                 PdfReportGenerator.A4_LONG,
                 PdfReportGenerator.A4_SHORT,
@@ -104,7 +112,7 @@ object ReportPrinter {
             .setMediaSize(PrintAttributes.MediaSize.ISO_A4.asPortrait())
             .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
             .build()
-        printManager.print(jobName, VectorPdfPrintAdapter(jobName, landscape = false) { doc ->
+        printManager.print(jobName, VectorPdfPrintAdapter(jobName) { doc ->
             val info = PdfDocument.PageInfo.Builder(
                 PdfReportGenerator.A4_SHORT,
                 PdfReportGenerator.A4_LONG,
@@ -122,7 +130,6 @@ object ReportPrinter {
 
     private class VectorPdfPrintAdapter(
         private val jobName: String,
-        private val landscape: Boolean,
         private val renderPages: (PdfDocument) -> Unit
     ) : PrintDocumentAdapter() {
 

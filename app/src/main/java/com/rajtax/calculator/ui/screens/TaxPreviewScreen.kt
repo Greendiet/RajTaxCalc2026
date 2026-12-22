@@ -126,10 +126,10 @@ fun TaxPreviewScreen(
             .verticalScroll(rememberScrollState())
             .padding(12.dp)
     ) {
-        // Offline Best Choice Recommendation Banner (Screenshot 2 inspired)
+        // Offline Best Choice Recommendation Banner
         Surface(
             color = Color(0xFFECFDF5),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             border = BorderStroke(1.2.dp, Color(0xFF6EE7B7)),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -138,7 +138,17 @@ fun TaxPreviewScreen(
             } else {
                 "Old Tax Regime (80C / HRA / 80D)"
             }
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = null,
+                    tint = Color(0xFF059669),
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (effectiveComparison.savingsAmount == 0L) {
                         "दोनों कर व्यवस्थाओं में कुल देय टैक्स समान (₹${fmt(effectiveComparison.newLiability)}) है।"
@@ -147,7 +157,7 @@ fun TaxPreviewScreen(
                     },
                     color = Color(0xFF065F46),
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.5.sp
+                    fontSize = 12.sp
                 )
             }
         }
@@ -164,7 +174,7 @@ fun TaxPreviewScreen(
                 subtitle = "Sec 115BAC",
                 isSelected = selectedRegime == SelectedTaxRegime.NEW,
                 isBestChoice = effectiveComparison.recommendedRegime == SelectedTaxRegime.NEW && effectiveComparison.savingsAmount > 0L,
-                totalIncome = "₹${fmt(tax.row4Balance + tax.row13TotalOtherIncome)}",
+                totalIncome = "₹${fmt(tax.row2GrossSalary)}",
                 taxableIncome = "₹${fmt(tax.row15RoundedIncome288A)}",
                 netTax = "₹${fmt(tax.row31TotalTaxLiability)}",
                 onClick = { onSelectRegime(SelectedTaxRegime.NEW) },
@@ -175,7 +185,7 @@ fun TaxPreviewScreen(
                 subtitle = "80C / HRA / 80D",
                 isSelected = selectedRegime == SelectedTaxRegime.OLD,
                 isBestChoice = effectiveComparison.recommendedRegime == SelectedTaxRegime.OLD && effectiveComparison.savingsAmount > 0L,
-                totalIncome = "₹${fmt(oldTax.grossTotalIncome + oldTax.totalSec16And57Deductions)}",
+                totalIncome = "₹${fmt(oldTax.grossSalary)}",
                 taxableIncome = "₹${fmt(oldTax.roundedTaxableIncome288A)}",
                 netTax = "₹${fmt(oldTax.totalTaxLiability)}",
                 onClick = { onSelectRegime(SelectedTaxRegime.OLD) },
@@ -507,11 +517,12 @@ private fun OldRegimeLedgerRows(
     TaxRow("16a", "Up to Rs. $exL (0%)", "0")
     if (oldTax.basicExemptionLimit < 500_000L) {
         TaxRow("16b", "Rs. ${fmt(oldTax.basicExemptionLimit + 1L)} to 5,00,000 (5%)", fmt(oldTax.slab5PercentTax))
+        TaxRow("16c", "Rs. 5,00,001 to 10,00,000 (20%)", fmt(oldTax.slab20PercentTax))
+        TaxRow("16d", "Above Rs. 10,00,000 (30%)", fmt(oldTax.slab30PercentTax))
     } else {
-        TaxRow("16b", "Up to Rs. 5,00,000 (80+ अति-वरिष्ठ 0%)", "0")
+        TaxRow("16b", "Rs. 5,00,001 to 10,00,000 (20%)", fmt(oldTax.slab20PercentTax))
+        TaxRow("16c", "Above Rs. 10,00,000 (30%)", fmt(oldTax.slab30PercentTax))
     }
-    TaxRow("16c", "Rs. 5,00,001 to 10,00,000 (20%)", fmt(oldTax.slab20PercentTax))
-    TaxRow("16d", "Above Rs. 10,00,000 (30%)", fmt(oldTax.slab30PercentTax))
     TaxRow("(1)", "योग आयकर", fmt(oldTax.totalSlabTax), bold = true, color = Color(0xFFC00000))
     TaxRow("(2)", "छूट धारा 87(A) (5 लाख तक कर योग्य आय पर अधिकतम 12,500/-)", fmt(oldTax.rebate87A))
     TaxRow("(3)", "शेष आयकर (1 - 2)", fmt(oldTax.balanceTax), bold = true, color = Color(0xFFC00000))
@@ -543,10 +554,15 @@ private fun RegimeCompareCard(
     modifier: Modifier = Modifier
 ) {
     val borderColor = when {
-        isSelected -> Color(0xFFB45309)
+        isSelected -> Color(0xFF0F2D6B)
+        isBestChoice -> Color(0xFF10B981)
         else -> Color(0xFFCBD5E1)
     }
-    val bg = if (isSelected) Color(0xFFFFFBF5) else Color.White
+    val bg = when {
+        isSelected -> Color(0xFFF0F6FF)
+        isBestChoice -> Color(0xFFF0FDF4)
+        else -> Color.White
+    }
 
     Surface(
         color = bg,
@@ -580,7 +596,7 @@ private fun RegimeCompareCard(
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = "Selected",
-                        tint = Color(0xFFB45309),
+                        tint = Color(0xFF0F2D6B),
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -606,7 +622,7 @@ private fun RegimeCompareCard(
             }
 
             Spacer(modifier = Modifier.height(6.dp))
-            CompareMetricLine("Total Income", totalIncome, bold = false)
+            CompareMetricLine("Gross Salary", totalIncome, bold = false)
             CompareMetricLine("Taxable", taxableIncome, bold = false)
             Spacer(modifier = Modifier.height(3.dp))
             CompareMetricLine("Net Tax", netTax, bold = true, valueColor = Color(0xFFC00000))

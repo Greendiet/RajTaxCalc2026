@@ -194,4 +194,27 @@ class OldTaxRegimeTest {
         assertEquals(0L, cmpFloor.newLiability)
         assertEquals(0L, cmpFloor.oldLiability)
     }
+
+    @Test
+    fun oldRegime_caps80DAtOneLakhAndUsesBudgetConfigCess() {
+        val rows = listOf(
+            Ga55aRow(rowIndex = 0, monthNum = 3, label = "Mar/2026", basicPay = 1_200_000L)
+        )
+        val inputs = IncomeDeductionInputs(
+            oldStdDeduction = 50_000L,
+            oldSec80D = 150_000L, // clamped at 1,00,000
+            ageCategory = OldRegimeAgeCategory.UNDER_60
+        )
+        val cfg5Cess = com.rajtax.calculator.model.BudgetConfig(cessPercent = 5)
+        val res = TaxCalculationEngine.calculateTaxOldRegime(rows, inputs, config = cfg5Cess)
+
+        // 12,00,000 - 50,000 - 1,00,000 = 10,50,000 taxable
+        // Slab: 0 + 12,500 (5% of 2.5L) + 1,00,000 (20% of 5L) + 15,000 (30% of 50k) = 1,27,500
+        // 5% cess = 6,375 -> Total = 1,33,875
+        assertEquals(100_000L, res.sec80dEligible)
+        assertEquals(1_050_000L, res.roundedTaxableIncome288A)
+        assertEquals(127_500L, res.totalSlabTax)
+        assertEquals(6_375L, res.cess4Percent)
+        assertEquals(133_875L, res.totalTaxLiability)
+    }
 }

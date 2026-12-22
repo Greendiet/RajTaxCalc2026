@@ -240,9 +240,10 @@ fun WelcomeCreatorDialog(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         FeatureLine("100% Safe & Offline • इंटरनेट केवल अपडेट जाँचने हेतु")
-                        FeatureLine("Exact A4 GA55A & Tax (New Regime) PDF")
-                        FeatureLine("Arrear / Fixation / Other (Yes/No) व 1-क्लिक सेल फिल")
-                        FeatureLine("Auto-Fill रिव्यू (Checkbox चुनें) व PDF GPF सुरक्षित")
+                        FeatureLine("New + Old Tax Regime तुलना व Best Choice सुझाव")
+                        FeatureLine("Exact A4 GA55A, New & Old Regime Tax PDF")
+                        FeatureLine("Arrear / Fixation (Yes/No) व 1-क्लिक सेल फिल")
+                        FeatureLine("Auto-Fill रिव्यू (Checkbox) व PDF GPF सुरक्षित")
                     }
                 }
 

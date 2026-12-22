@@ -928,7 +928,7 @@ object PdfReportGenerator {
             y += r11SubH
         }
         draw11Footer("अधिकतम कटौती राशि 1.50 लाख तक :-", o.sec80cEligible, alignR = true, shade = true)
-        draw11Footer("(B) घटाइये धारा 80CCD(2) नियोक्ता द्वारा पेंशन अंशदान की राशि (अधिकतम वेतन का 14%) पृथक से छूट", o.sec80ccd2EmployerNps)
+        draw11Footer("(B) घटाइये धारा 80CCD(2) नियोक्ता द्वारा पेंशन अंशदान की राशि (अधिकतम वेतन का ${config.npsMaxPercent}%) पृथक से छूट", o.sec80ccd2EmployerNps)
         draw11Footer("(B) घटाइये - धारा 80CCD(1B) नवीन पेंशन योजना में अतिरिक्त अंशदान (अधिकतम 50,000 रु.)", o.sec80ccd1bEligible)
         draw11Footer("योग 11 ( A + B )", o.totalSection11AB, alignR = true, shade = true)
 

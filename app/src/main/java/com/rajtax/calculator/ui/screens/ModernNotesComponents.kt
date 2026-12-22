@@ -112,6 +112,7 @@ fun buildAutoFillDiff(
         if (o.basicPay != n.basicPay) changes.add("Basic: ₹${fmt(o.basicPay)} → ₹${fmt(n.basicPay)}")
         if (o.da != n.da) changes.add("DA: ₹${fmt(o.da)} → ₹${fmt(n.da)}")
         if (o.hra != n.hra) changes.add("HRA: ₹${fmt(o.hra)} → ₹${fmt(n.hra)}")
+        if (o.cca != n.cca) changes.add("CCA: ₹${fmt(o.cca)} → ₹${fmt(n.cca)}")
         if (o.bonus != n.bonus) changes.add("Bonus: ₹${fmt(o.bonus)} → ₹${fmt(n.bonus)}")
         if (o.otherAllowance != n.otherAllowance) changes.add("Other Allow: ₹${fmt(o.otherAllowance)} → ₹${fmt(n.otherAllowance)}")
         if (o.gpf != n.gpf) changes.add("GPF: ₹${fmt(o.gpf)} → ₹${fmt(n.gpf)}")

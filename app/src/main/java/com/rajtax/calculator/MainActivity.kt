@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
                     } else if (tabHistory.lastOrNull() != page) {
                         tabHistory.add(page)
                     }
-                    tabScrollState.animateScrollTo((page * 170).coerceAtLeast(0))
+                    tabScrollState.animateScrollTo((page * 185 - 140).coerceAtLeast(0))
                 }
 
                 BackHandler(enabled = pagerState.currentPage != 0 || tabHistory.size > 1) {
@@ -185,7 +185,7 @@ class MainActivity : ComponentActivity() {
                         coroutineScope.launch {
                             val parsed = runCatching {
                                 withContext(Dispatchers.IO) {
-                                    IfmsGa55aPdfParser.parseFromUri(context, pickedUri, base)
+                                    IfmsGa55aPdfParser.parseFromUri(context, pickedUri, base, budgetConfig)
                                 }
                             }
                             isParsingPdf = false
@@ -228,9 +228,10 @@ class MainActivity : ComponentActivity() {
                     uri?.let {
                         runCatching {
                             val text = context.contentResolver.openInputStream(it)?.bufferedReader()?.use { r -> r.readText() }
-                            if (!text.isNullOrBlank()) vm.importBackupJson(text)
-                        }.onSuccess {
-                            Toast.makeText(context, "Backup restored!", Toast.LENGTH_SHORT).show()
+                            if (!text.isNullOrBlank()) vm.importBackupJson(text) else 0
+                        }.onSuccess { count ->
+                            val msg = if (count > 0) "Backup restored ($count employees)!" else "अमान्य या खाली Backup JSON फाइल!"
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         }.onFailure { e ->
                             Toast.makeText(context, "Import failed: ${e.message}", Toast.LENGTH_LONG).show()
                         }
@@ -322,18 +323,36 @@ class MainActivity : ComponentActivity() {
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                     currentBundle?.let { b ->
-                                        Surface(
-                                            color = Color.White.copy(alpha = 0.16f),
-                                            shape = RoundedCornerShape(50),
+                                        val isOld = b.deductions.selectedRegime == SelectedTaxRegime.OLD
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             modifier = Modifier.padding(top = 4.dp)
                                         ) {
-                                            Text(
-                                                text = "${b.master.employeeName.ifBlank { "New Employee" }} • ${b.master.payLevel}",
-                                                color = Color.White,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
-                                            )
+                                            Surface(
+                                                color = Color.White.copy(alpha = 0.16f),
+                                                shape = RoundedCornerShape(50)
+                                            ) {
+                                                Text(
+                                                    text = "${b.master.employeeName.ifBlank { "New Employee" }} • ${b.master.payLevel}",
+                                                    color = Color.White,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                            Surface(
+                                                color = if (isOld) Color(0xFFF59E0B) else Color(0xFF10B981),
+                                                shape = RoundedCornerShape(50)
+                                            ) {
+                                                Text(
+                                                    text = if (isOld) "Old" else "New",
+                                                    color = Color.White,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -438,6 +457,11 @@ class MainActivity : ComponentActivity() {
                                         Surface(
                                             color = bg,
                                             shape = RoundedCornerShape(50),
+                                            border = BorderStroke(
+                                                width = if (selected) 0.dp else 0.8.dp,
+                                                color = if (selected) Color.Transparent else Color(0xFFE2E8F0)
+                                            ),
+                                            shadowElevation = if (selected) 3.dp else 0.dp,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(50))
                                                 .clickable {
@@ -486,9 +510,10 @@ class MainActivity : ComponentActivity() {
                             }
                             val activeRegimeTag = if (cmp?.selectedRegime == SelectedTaxRegime.OLD) "Old" else "New"
                             Surface(
-                                shadowElevation = 10.dp,
+                                shadowElevation = 12.dp,
                                 color = Color.White,
-                                border = BorderStroke(0.5.dp, Color(0xFFE2E8F0)),
+                                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                                border = BorderStroke(0.8.dp, Color(0xFFE2E8F0)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
@@ -569,6 +594,7 @@ class MainActivity : ComponentActivity() {
                             0 -> EmployeeListScreen(
                                 profiles = profiles,
                                 selectedId = bundle?.id,
+                                config = budgetConfig,
                                 onSelect = {
                                     vm.selectBundle(it)
                                     coroutineScope.launch { pagerState.animateScrollToPage(1) }

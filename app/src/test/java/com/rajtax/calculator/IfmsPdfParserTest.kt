@@ -726,4 +726,63 @@ class IfmsPdfParserTest {
         assertEquals(0L, res.bundle.master.siMonthlyDeduction)
         assertEquals(0L, res.bundle.master.groupInsuranceAccidental)
     }
+
+    @Test
+    fun parsePositionedPages_doesNotMisclassifyPolicyAsLicExtractsCcaAndUsesFyConfig() {
+        val rawHeader = """
+            Government Of Rajasthan
+            GA55 A
+            DDO Code : 803916 Office Name : GPS TEST SCHOOL TAN : JDHS12345A
+            Employee Name : Test Teacher Employee ID : RJBW202300000002
+            Designation : Teacher Pay Scale : L-10
+            GPF Number : GPF000002 Account No : 1234567890 PAN : ABCDE1234F
+        """.trimIndent()
+
+        val p1 = listOf(
+            PdfWordToken(0, 36.0f, 75.0f, 176.8f, "Pay Month"),
+            PdfWordToken(0, 94.8f, 130.0f, 181.4f, "Bill Type"),
+            PdfWordToken(0, 154.3f, 185.0f, 176.8f, "Bill No."),
+            PdfWordToken(0, 208.8f, 240.0f, 176.8f, "Bill Date"),
+            PdfWordToken(0, 273.5f, 440.0f, 181.4f, "-----------------------Allowances---------------------"),
+            PdfWordToken(0, 470.8f, 495.0f, 176.8f, "Gross"),
+            PdfWordToken(0, 535.1f, 700.0f, 181.4f, "---------------------Deductions--------------------"),
+            PdfWordToken(0, 724.1f, 745.0f, 176.8f, "Total"),
+            PdfWordToken(0, 778.8f, 795.0f, 176.8f, "Net"),
+            PdfWordToken(0, 36.0f, 60.0f, 204.6f, "March"),
+            PdfWordToken(0, 36.0f, 55.0f, 212.8f, "2027"),
+            PdfWordToken(0, 98.5f, 128.0f, 204.8f, "Regular"),
+            PdfWordToken(0, 101.5f, 126.0f, 212.6f, "Salary"),
+            PdfWordToken(0, 149.6f, 190.0f, 204.8f, "508251420"),
+            PdfWordToken(0, 211.4f, 240.0f, 201.3f, "30/03/27"),
+            PdfWordToken(0, 259.4f, 280.0f, 201.3f, "Basic"),
+            PdfWordToken(0, 317.5f, 349.0f, 202.2f, "35800.00"),
+            PdfWordToken(0, 259.4f, 275.0f, 210.2f, "CCA"),
+            PdfWordToken(0, 326.0f, 349.0f, 211.1f, "320.00"),
+            PdfWordToken(0, 357.3f, 370.0f, 201.3f, "DA"),
+            PdfWordToken(0, 418.8f, 452.0f, 202.2f, "20,764.00"),
+            PdfWordToken(0, 474.2f, 506.0f, 204.8f, "56,884.00"),
+            PdfWordToken(0, 518.4f, 555.0f, 203.5f, "Policy Fee"),
+            PdfWordToken(0, 582.0f, 610.0f, 204.4f, "500.00"),
+            PdfWordToken(0, 626.2f, 650.0f, 203.5f, "RGHS"),
+            PdfWordToken(0, 696.2f, 718.0f, 203.5f, "658.00"),
+            PdfWordToken(0, 729.0f, 758.0f, 203.5f, "1,158.00"),
+            PdfWordToken(0, 775.2f, 808.0f, 203.8f, "55,726.00")
+        )
+
+        val fy2027 = com.rajtax.calculator.model.BudgetConfig(startYear = 2027)
+        val res = IfmsGa55aPdfParser.parsePositionedPages(
+            tokensByPage = listOf(p1),
+            pageWidths = listOf(841.9f),
+            rawText = rawHeader,
+            config = fy2027
+        )
+
+        assertEquals("Mar/2027", res.bundle.rows[0].label)
+        assertEquals(320L, res.bundle.rows[0].cca)
+        assertEquals("320", res.bundle.master.ccaAmount)
+        assertEquals(0L, res.bundle.rows[0].lic)
+        assertEquals(0L, res.bundle.master.licMonthly)
+        assertEquals(500L, res.bundle.rows[0].otherDeduction)
+        assertEquals(false, res.hasAnyWarning)
+    }
 }

@@ -161,19 +161,21 @@ data class IfmsImportResult(
 
     fun buildSummaryBannerText(): String {
         val sb = StringBuilder()
-        if (pdfSummaryGross != null || pdfSummaryDeduction != null) {
-            val gMatch = pdfSummaryGross == null || pdfSummaryGross == matchedTotalGross
-            val dMatch = pdfSummaryDeduction == null || pdfSummaryDeduction == matchedTotalDeduction
+        val gSum = effectivePdfSummaryGross
+        val dSum = effectivePdfSummaryDeduction
+        if (projectedMonthsCount == 0 && (gSum != null || dSum != null)) {
+            val gMatch = gSum == null || gSum == matchedTotalGross
+            val dMatch = dSum == null || dSum == matchedTotalDeduction
             if (gMatch && dMatch) {
                 sb.appendLine("✅ PDF कुल टोटल 100% मैच हुआ (Gross: ₹${IndianFormat.format(matchedTotalGross)}, Ded: ₹${IndianFormat.format(matchedTotalDeduction)}, Net: ₹${IndianFormat.format(matchedTotalNet)})")
             } else {
                 sb.appendLine("⚠️ PDF के कुल योग से हल्का अंतर मिला — कृपया नीचे जाँचें:")
-                pdfSummaryGross?.let {
+                gSum?.let {
                     if (it != matchedTotalGross) {
                         sb.appendLine("• Gross: PDF ₹${IndianFormat.format(it)} ≠ App ₹${IndianFormat.format(matchedTotalGross)}")
                     }
                 }
-                pdfSummaryDeduction?.let {
+                dSum?.let {
                     if (it != matchedTotalDeduction) {
                         sb.appendLine("• Deduction: PDF ₹${IndianFormat.format(it)} ≠ App ₹${IndianFormat.format(matchedTotalDeduction)}")
                     }
@@ -242,7 +244,8 @@ object IfmsGa55aPdfParser {
     fun parseFromUri(
         context: Context,
         uri: Uri,
-        baseBundle: EmployeeProfileBundle? = null
+        baseBundle: EmployeeProfileBundle? = null,
+        config: BudgetConfig = BudgetConfig.default()
     ): IfmsImportResult {
         PDFBoxResourceLoader.init(context.applicationContext)
         val tokensByPage = mutableListOf<List<PdfWordToken>>()
@@ -287,7 +290,7 @@ object IfmsGa55aPdfParser {
             throw IllegalArgumentException("इस PDF में पढ़ने योग्य टेक्स्ट नहीं मिला। कृपया IFMS 3.0 से डाउनलोड की गई असली GA55A PDF चुनें।")
         }
 
-        return parsePositionedPages(tokensByPage, pageWidths, rawText, baseBundle)
+        return parsePositionedPages(tokensByPage, pageWidths, rawText, baseBundle, config)
     }
 
     /**
@@ -375,7 +378,8 @@ object IfmsGa55aPdfParser {
         tokensByPage: List<List<PdfWordToken>>,
         pageWidths: List<Float>,
         rawText: String,
-        baseBundle: EmployeeProfileBundle? = null
+        baseBundle: EmployeeProfileBundle? = null,
+        config: BudgetConfig = BudgetConfig.default()
     ): IfmsImportResult {
         val allLines = rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
@@ -411,7 +415,7 @@ object IfmsGa55aPdfParser {
         }
 
         if (parsedEntries.isEmpty()) {
-            return parseRawTextFallback(rawText, baseBundle)
+            return parseRawTextFallback(rawText, baseBundle, config)
         }
 
         return buildImportResult(
@@ -427,7 +431,8 @@ object IfmsGa55aPdfParser {
             baseBundle = baseBundle,
             pdfSummaryGross = pdfSumGross,
             pdfSummaryDeduction = pdfSumDed,
-            pdfSummaryNet = pdfSumNet
+            pdfSummaryNet = pdfSumNet,
+            config = config
         )
     }
 
@@ -559,9 +564,14 @@ object IfmsGa55aPdfParser {
                 grossStart - 12f
             }
 
-            val resolvedDeductionsX = when {
-                minDedLabelX != null -> minDedLabelX - 4f
-                else -> maxOf(grossEnd + 4f, (dedHdr?.xStart ?: (pageW * 0.615f)) - 10f)
+            val resolvedDeductionsX = run {
+                val dedHdrBound = dedHdr?.let { maxOf(grossEnd + 6f, it.xStart - 18f) }
+                when {
+                    minDedLabelX != null && dedHdrBound != null -> minOf(minDedLabelX - 4f, dedHdrBound)
+                    minDedLabelX != null -> minDedLabelX - 4f
+                    dedHdrBound != null -> dedHdrBound
+                    else -> maxOf(grossEnd + 6f, pageW * 0.605f)
+                }
             }
             val resolvedNetX = run {
                 val netAmtTokens = bodyTokens.filter {
@@ -994,7 +1004,7 @@ object IfmsGa55aPdfParser {
                 lbl == "sil" || lbl == "si loan" || ((lbl.contains("si") || lbl.contains("state insurance")) && lbl.contains("loan")) -> siLoanInt += amt
                 lbl == "si" || lbl == "sip" || lbl.contains("state insurance") -> si += amt
                 lbl.contains("rghs") -> rghs += amt
-                lbl.contains("lic") -> lic += amt
+                Regex("""\blic\w*""").containsMatchIn(lbl) || lbl.contains("life ins") -> lic += amt
                 lbl.contains("gis") || lbl.contains("group ins") -> gis += amt
                 lbl == "itax" || lbl == "it" || lbl.contains("i.tax") || lbl.contains("income tax") || lbl.contains("tds") -> tds += amt
                 lbl == "hkn" || lbl.contains("hitkari") -> hitkari += amt
@@ -1055,23 +1065,25 @@ object IfmsGa55aPdfParser {
         baseBundle: EmployeeProfileBundle?,
         pdfSummaryGross: Long? = null,
         pdfSummaryDeduction: Long? = null,
-        pdfSummaryNet: Long? = null
+        pdfSummaryNet: Long? = null,
+        config: BudgetConfig = BudgetConfig.default()
     ): IfmsImportResult {
+        val monthLabels = config.monthDefs().toMap()
         val rowMap = linkedMapOf<Int, Ga55aRow>()
         val monthOrder = listOf(3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2)
         monthOrder.forEachIndexed { idx, mNum ->
             rowMap[idx] = Ga55aRow(
                 rowIndex = idx,
                 monthNum = mNum,
-                label = MONTH_LABELS[mNum] ?: ""
+                label = monthLabels[mNum] ?: MONTH_LABELS[mNum] ?: ""
             )
         }
 
         val specialDefaults = listOf(
-            12 to "DA Arrear\n1/26 to 4/26",
-            13 to "DA Arrear\n7/26 to 10/26",
-            14 to "Surrender\n2026-27",
-            15 to "Bonus\n2025-26",
+            12 to config.daArrear1To4Label(),
+            13 to config.daArrear7To10Label(),
+            14 to config.surrenderLabel(),
+            15 to config.bonusLabel(),
             16 to "Surrender Arrear",
             17 to "Salary Arrear",
             18 to "Other 1",
@@ -1204,6 +1216,8 @@ object IfmsGa55aPdfParser {
             ?: if (hasParsedSalary) 0L else (baseBundle?.master?.licMonthly ?: 0L)
         val gisAmount = finalRows.firstOrNull { it.groupInsurance > 0L }?.groupInsurance
             ?: if (hasParsedSalary) 0L else (baseBundle?.master?.groupInsuranceAccidental ?: 0L)
+        val ccaAmount = finalRows.firstOrNull { !it.isSpecialRow && it.cca > 0L }?.cca?.toString()
+            ?: if (hasParsedSalary) "NA" else (baseBundle?.master?.ccaAmount ?: "NA")
 
         val julBasic = finalRows[4].basicPay
         val junBasic = finalRows[3].basicPay
@@ -1233,6 +1247,7 @@ object IfmsGa55aPdfParser {
             bonusReceived = finalRows[15].bonus > 0L || finalRows[15].grossSalary > 0L,
             hitkariNidhi = finalRows.any { it.hitkariNidhi > 0L },
             incrementMonth = incrementMonth,
+            ccaAmount = ccaAmount,
             importedFromPdf = true
         )
 
@@ -1273,7 +1288,8 @@ object IfmsGa55aPdfParser {
 
     fun parseRawTextFallback(
         rawText: String,
-        baseBundle: EmployeeProfileBundle? = null
+        baseBundle: EmployeeProfileBundle? = null,
+        config: BudgetConfig = BudgetConfig.default()
     ): IfmsImportResult {
         val allLines = rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val officeName = extractHeaderValue(allLines, "Office Name")
@@ -1375,7 +1391,7 @@ object IfmsGa55aPdfParser {
 
         return buildImportResult(
             officeName, tan, empName, designation, payLevel, gpfNo, accountNo, pan,
-            parsed, baseBundle, pdfSumGross, pdfSumDed, pdfSumNet
+            parsed, baseBundle, pdfSumGross, pdfSumDed, pdfSumNet, config
         )
     }
 

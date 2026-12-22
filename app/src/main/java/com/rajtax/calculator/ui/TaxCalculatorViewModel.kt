@@ -47,7 +47,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
                 }.getOrNull()
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _currentBundle = MutableStateFlow<EmployeeProfileBundle?>(null)
     val currentBundle: StateFlow<EmployeeProfileBundle?> = _currentBundle.asStateFlow()
@@ -130,9 +130,10 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun duplicateEmployee(bundle: EmployeeProfileBundle) {
+        val baseName = bundle.master.employeeName.ifBlank { "Employee" }
         val copy = bundle.copy(
             id = 0L,
-            master = bundle.master.copy(employeeName = "${bundle.master.employeeName} (Copy)"),
+            master = bundle.master.copy(employeeName = "$baseName (Copy)"),
             updatedAt = System.currentTimeMillis()
         )
         viewModelScope.launch {

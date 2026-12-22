@@ -396,10 +396,16 @@ fun MasterControllerDialog(
 
                     // 2. Tax Slabs & Budget Rebate / Cess
                     ControllerExpandableCard(
-                        title = "2. आयकर स्लैब, 87(A) छूट, Std Ded व उपकर (%)",
+                        title = "2. New Regime स्लैब, 87(A) छूट, Std Ded व उपकर (%)",
                         icon = Icons.Default.Percent,
                         initiallyExpanded = false
                     ) {
+                        Text(
+                            text = "नोट: ये स्लैब केवल New Regime के लिए हैं। Old Regime स्लैब आयु वर्ग (<60 / 60-79 / 80+) अनुसार स्थिर रहते हैं, जबकि Cess (%) दोनों पर लागू होता है।",
+                            fontSize = 10.5.sp,
+                            color = Color(0xFF475569),
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
                         val slabs = draft.normalizedTaxSlabs()
                         slabs.forEachIndexed { idx, slab ->
                             val isLast = idx == slabs.lastIndex

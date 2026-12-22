@@ -1,16 +1,10 @@
 package com.rajtax.calculator.update
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
-import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import org.json.JSONObject
-import java.io.File
-import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -41,12 +35,6 @@ sealed class UpdateCheckResult {
     data class UpdateAvailable(val info: AppUpdateInfo) : UpdateCheckResult()
     data class UpToDate(val currentVersionName: String, val currentVersionCode: Long) : UpdateCheckResult()
     data object OfflineOrUnavailable : UpdateCheckResult()
-}
-
-sealed class ApkInstallLaunchResult {
-    data object LaunchedInstaller : ApkInstallLaunchResult()
-    data class NeedsUnknownSourcePermission(val apkFile: File) : ApkInstallLaunchResult()
-    data class Failed(val message: String) : ApkInstallLaunchResult()
 }
 
 object GitHubUpdateChecker {
@@ -242,106 +230,5 @@ object GitHubUpdateChecker {
                     .trim()
             }
             .trim()
-    }
-
-    fun downloadApkToCache(
-        context: Context,
-        apkUrl: String,
-        onProgress: (Int) -> Unit
-    ): File {
-        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val targetFile = File(dir, "RajTaxCalc-update.apk")
-        if (targetFile.exists()) targetFile.delete()
-
-        var currentUrl = apkUrl
-        var redirects = 0
-        var conn: HttpURLConnection? = null
-        try {
-            while (true) {
-                conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    instanceFollowRedirects = false
-                    connectTimeout = 15000
-                    readTimeout = 30000
-                    setRequestProperty("User-Agent", "RajTaxCalc2026-Android")
-                }
-                val code = conn.responseCode
-                if (code in listOf(301, 302, 303, 307, 308)) {
-                    val loc = conn.getHeaderField("Location")
-                    conn.disconnect()
-                    if (loc.isNullOrBlank() || redirects >= 6) {
-                        throw IllegalStateException("Redirect failed while downloading update.")
-                    }
-                    currentUrl = URL(URL(currentUrl), loc).toString()
-                    redirects++
-                    continue
-                }
-                if (code !in 200..299) {
-                    throw IllegalStateException("Download failed (HTTP $code)")
-                }
-                break
-            }
-
-            val activeConn = conn ?: throw IllegalStateException("Connection unavailable")
-            val totalBytes = activeConn.contentLengthLong
-            var downloaded = 0L
-            onProgress(0)
-
-            activeConn.inputStream.use { input ->
-                FileOutputStream(targetFile).use { output ->
-                    val buf = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = input.read(buf)
-                        if (read <= 0) break
-                        output.write(buf, 0, read)
-                        downloaded += read
-                        if (totalBytes > 0L) {
-                            val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
-                            onProgress(pct)
-                        }
-                    }
-                    output.flush()
-                }
-            }
-            onProgress(100)
-            if (targetFile.length() < 500_000L) {
-                throw IllegalStateException("Downloaded APK file appears incomplete.")
-            }
-            return targetFile
-        } finally {
-            conn?.disconnect()
-        }
-    }
-
-    fun launchApkInstaller(context: Context, apkFile: File): ApkInstallLaunchResult {
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                !context.packageManager.canRequestPackageInstalls()
-            ) {
-                val permIntent = Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${context.packageName}")
-                ).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(permIntent)
-                return ApkInstallLaunchResult.NeedsUnknownSourcePermission(apkFile)
-            }
-
-            val contentUri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                apkFile
-            )
-            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(contentUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(installIntent)
-            ApkInstallLaunchResult.LaunchedInstaller
-        } catch (e: Exception) {
-            ApkInstallLaunchResult.Failed(e.message ?: "इंस्टॉलर खोलने में त्रुटि")
-        }
     }
 }

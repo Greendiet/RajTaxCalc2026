@@ -21,21 +21,6 @@ object TaxCalculationEngine {
     val SURRENDER_MONTH_OPTIONS: List<Int?> = listOf(null, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3)
     val STD_DEDUCTION_OPTIONS = listOf(0L, 50000L, 75000L)
 
-    private val MONTH_DEFS = listOf(
-        3 to "Mar/2026",
-        4 to "Apr/2026",
-        5 to "May/2026",
-        6 to "Jun/2026",
-        7 to "Jul/2026",
-        8 to "Aug/2026",
-        9 to "Sep/2026",
-        10 to "Oct/2026",
-        11 to "Nov/2026",
-        12 to "Dec/2026",
-        1 to "Jan/2027",
-        2 to "Feb/2027"
-    )
-
     /**
      * Exact Excel MROUND(ROUND((1 + incrementPercent/100) * basic, 0), step) for increment calculation.
      */
@@ -157,7 +142,7 @@ object TaxCalculationEngine {
                     da = da,
                     hra = hra,
                     splPay = prev?.splPay ?: 0L,
-                    cca = prev?.cca ?: cca,
+                    cca = cca,
                     washingAllow = prev?.washingAllow ?: 0L,
                     rop = prev?.rop ?: 0L,
                     bonus = 0L,
@@ -388,7 +373,7 @@ object TaxCalculationEngine {
         val payableLabel = when {
             payable > 0L -> "Income Tax Payable (New Tax Regime)"
             payable < 0L -> "Income Tax Refundable (New Tax Regime)"
-            else -> "Income Tax Payble/Refundable (New Tax Regime)"
+            else -> "Income Tax Payable/Refundable (New Tax Regime)"
         }
 
         return TaxComputationResult(
@@ -527,7 +512,7 @@ object TaxCalculationEngine {
         val sec80ccd1bEligible = inputs.oldSec80CCD1B.coerceIn(0L, 50_000L)
         val totalSection11AB = sec80cEligible + sec80ccd2 + sec80ccd1bEligible
 
-        val sec80dEligible = inputs.oldSec80D.coerceAtLeast(0L)
+        val sec80dEligible = inputs.oldSec80D.coerceIn(0L, 100_000L)
         val sec80ddEligible = inputs.oldSec80DD.coerceIn(0L, 125_000L)
         val sec80ddbEligible = inputs.oldSec80DDB.coerceIn(0L, 100_000L)
         val sec80eEligible = inputs.oldSec80E.coerceAtLeast(0L)

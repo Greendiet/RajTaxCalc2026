@@ -6,23 +6,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val RajTaxLightColors = lightColorScheme(
-    primary = Color(0xFF0F2D6B),
+    primary = Color(0xFF0B1E4B),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDBE4FF),
-    onPrimaryContainer = Color(0xFF0A1D47),
-    secondary = Color(0xFF1D4ED8),
+    primaryContainer = Color(0xFFDBEAFE),
+    onPrimaryContainer = Color(0xFF0B1E4B),
+    secondary = Color(0xFF2563EB),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE0EAFF),
+    secondaryContainer = Color(0xFFE0ECFF),
     onSecondaryContainer = Color(0xFF0F2D6B),
-    tertiary = Color(0xFFD97706),
+    tertiary = Color(0xFF059669),
     onTertiary = Color.White,
-    background = Color(0xFFF4F7FC),
-    onBackground = Color(0xFF111827),
+    background = Color(0xFFF1F5FB),
+    onBackground = Color(0xFF0F172A),
     surface = Color.White,
-    onSurface = Color(0xFF111827),
-    surfaceVariant = Color(0xFFEEF2F9),
-    onSurfaceVariant = Color(0xFF374151),
-    error = Color(0xFFC00000),
+    onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFEEF3FB),
+    onSurfaceVariant = Color(0xFF475569),
+    outline = Color(0xFFCBD5E1),
+    outlineVariant = Color(0xFFE2E8F0),
+    error = Color(0xFFB91C1C),
     onError = Color.White
 )
 

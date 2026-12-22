@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -137,12 +138,27 @@ fun OldRegimeDeductionScreen(
     val ga55a80c = remember(rows) {
         rows.sumOf { it.gpf + it.si + it.lic + it.groupInsurance }.coerceAtLeast(0L)
     }
-    val extra80cDetailedSum = remember(inputs) {
-        inputs.oldNsc80C + inputs.oldPpf80C + inputs.oldNss80C + inputs.oldUlip80C +
-            inputs.oldHbaPrincipal80C + inputs.oldExtraLic80C + inputs.oldEcpf80Ccd1 +
-            inputs.oldPension80Ccc + inputs.oldNscInterest80C + inputs.oldTuitionFee80C +
-            inputs.oldElss80C + inputs.oldDeferredAnnuity80C + inputs.oldPli80C +
-            inputs.oldMutualFund80C + inputs.oldSukanya80C + inputs.oldFd5Yr80C + inputs.oldExtra80C
+    val extra80cSubItemsSum = remember(inputs) {
+        inputs.oldNsc80C + inputs.oldNss80C + inputs.oldUlip80C +
+            inputs.oldExtraLic80C + inputs.oldEcpf80Ccd1 + inputs.oldPension80Ccc +
+            inputs.oldNscInterest80C + inputs.oldTuitionFee80C + inputs.oldElss80C +
+            inputs.oldDeferredAnnuity80C + inputs.oldPli80C + inputs.oldMutualFund80C +
+            inputs.oldSukanya80C + inputs.oldFd5Yr80C
+    }
+    val extra80cDetailedSum = remember(inputs, extra80cSubItemsSum) {
+        inputs.oldPpf80C + inputs.oldHbaPrincipal80C + inputs.oldExtra80C + extra80cSubItemsSum
+    }
+    val otherChapter6aSubSum = remember(inputs) {
+        inputs.oldSec80DD + inputs.oldSec80DDB + inputs.oldSec80E +
+            inputs.oldSec80GCat100 + inputs.oldSec80GCat50 + inputs.oldSec80U +
+            inputs.oldSec80TtaTtb + inputs.oldSec80GGA + inputs.oldSec80EEA +
+            inputs.oldSec80EEB + inputs.oldOtherChapter6A
+    }
+    val sec16AndInterestSum = remember(inputs) {
+        inputs.exemptAllowancesSec10_14 + inputs.oldEntertainmentAllow16ii +
+            inputs.oldProfessionalTax16iii + inputs.familyPensionSec57 +
+            inputs.oldReceivedHouseRent + inputs.oldMunicipalHouseTax +
+            inputs.oldSavingBankInterest + inputs.oldFdOtherInterest + inputs.oldBondsInterest
     }
     val autoHraExempt = remember(rows, inputs.oldAnnualRentPaid, inputs.oldIsMetroCity, inputs.oldSec10_13aHraExempt) {
         TaxCalculationEngine.calculateHraExemption10_13A(rows, inputs)
@@ -182,23 +198,46 @@ fun OldRegimeDeductionScreen(
                 onSelected = { onUpdate(inputs.copy(ageCategory = it)) }
             )
 
+            val progress80c = (total80cEligible / 150_000f).coerceIn(0f, 1f)
+            val is80cFull = total80cEligible >= 150_000L
             Surface(
-                color = Color(0xFFEFF6FF),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+                color = if (is80cFull) Color(0xFFECFDF5) else Color(0xFFEFF6FF),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, if (is80cFull) Color(0xFF86EFAC) else Color(0xFFBFDBFE)),
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
             ) {
                 Column(modifier = Modifier.padding(10.dp)) {
-                    Text(
-                        text = "GA55A से स्वतः प्राप्त 80C (SI + LIC + GPF + G.Ins.): ₹${fmt(ga55a80c)}",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        color = Color(0xFF0F2D6B)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "GA55A से स्वतः 80C: ₹${fmt(ga55a80c)}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.5.sp,
+                            color = if (is80cFull) Color(0xFF065F46) else Color(0xFF0F2D6B)
+                        )
+                        Text(
+                            text = if (is80cFull) "सीमा पूर्ण ✓" else "शेष: ₹${fmt((150_000L - total80cEligible).coerceAtLeast(0L))}",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 10.5.sp,
+                            color = if (is80cFull) Color(0xFF047857) else Color(0xFF1D4ED8)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { progress80c },
+                        color = if (is80cFull) Color(0xFF059669) else Color(0xFF2563EB),
+                        trackColor = Color.White,
+                        modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50))
                     )
+                    Spacer(modifier = Modifier.height(5.dp))
                     Text(
-                        text = "कुल मान्य 80C (धारा 80CCE): ₹${fmt(total80cEligible)} / ₹1,50,000 (शेष सीमा: ₹${fmt((150_000L - total80cEligible).coerceAtLeast(0L))})",
-                        fontSize = 11.sp,
-                        color = Color(0xFF1D4ED8)
+                        text = "कुल मान्य 80C (धारा 80CCE): ₹${fmt(total80cEligible)} / ₹1,50,000" +
+                            if (ga55a80c + extra80cDetailedSum > 150_000L) " (कच्चा योग ₹${fmt(ga55a80c + extra80cDetailedSum)})" else "",
+                        fontSize = 10.5.sp,
+                        color = if (is80cFull) Color(0xFF047857) else Color(0xFF1E40AF)
                     )
                 }
             }
@@ -223,7 +262,7 @@ fun OldRegimeDeductionScreen(
 
             ExpandableHeaderBar(
                 title = "अन्य 80C मदें (NSC, ELSS, Tuition, PLI, Extra LIC, SSY, FD आदि)",
-                badgeText = if (extra80cDetailedSum > 0L) "₹${fmt(extra80cDetailedSum)}" else "खोलें",
+                badgeText = if (extra80cSubItemsSum > 0L) "₹${fmt(extra80cSubItemsSum)}" else "खोलें",
                 expanded = expandDetailed80C,
                 onToggle = { expandDetailed80C = !expandDetailed80C }
             )
@@ -252,6 +291,14 @@ fun OldRegimeDeductionScreen(
                 value = inputs.oldSec80CCD1B,
                 onValueChange = { onUpdate(inputs.copy(oldSec80CCD1B = it)) }
             )
+            if (inputs.oldSec80CCD1B > 50_000L) {
+                Text(
+                    text = "⚠️ 80CCD(1B) सीमा अधिकतम ₹50,000 तक ही गणना में शामिल होगी।",
+                    fontSize = 10.5.sp,
+                    color = Color(0xFFB45309),
+                    modifier = Modifier.padding(bottom = 3.dp)
+                )
+            }
 
             NumberInputField(
                 label = "धारा 80CCD(2) नियोक्ता NPS अंशदान (upto ${config.npsMaxPercent}%)",
@@ -270,6 +317,14 @@ fun OldRegimeDeductionScreen(
                 value = inputs.oldHomeLoanInterest24b,
                 onValueChange = { onUpdate(inputs.copy(oldHomeLoanInterest24b = it)) }
             )
+            if (inputs.oldHomeLoanInterest24b > 200_000L) {
+                Text(
+                    text = "⚠️ धारा 24(b) सीमा अधिकतम ₹2,00,000 तक ही मान्य होगी।",
+                    fontSize = 10.5.sp,
+                    color = Color(0xFFB45309),
+                    modifier = Modifier.padding(bottom = 3.dp)
+                )
+            }
 
             NumberInputField(
                 label = "HRA छूट धारा 10(13A) हेतु वार्षिक किराया (Annual Rent Paid)",
@@ -326,7 +381,7 @@ fun OldRegimeDeductionScreen(
 
             ExpandableHeaderBar(
                 title = "धारा 16(ii)/(iii), प्राप्त किराया 7(अ), गृह कर, बैंक/FD/Bonds ब्याज",
-                badgeText = "विस्तृत",
+                badgeText = if (sec16AndInterestSum > 0L) "₹${fmt(sec16AndInterestSum)}" else "विस्तृत",
                 expanded = expandInterestAndSec16,
                 onToggle = { expandInterestAndSec16 = !expandInterestAndSec16 }
             )
@@ -352,14 +407,22 @@ fun OldRegimeDeductionScreen(
             icon = Icons.Default.HealthAndSafety
         ) {
             NumberInputField(
-                label = "12(1) धारा 80D चिकित्सा बीमा प्रीमियम (स्वयं + माता-पिता)",
+                label = "12(1) धारा 80D चिकित्सा बीमा प्रीमियम (स्वयं + माता-पिता, अधिकतम ₹1,00,000)",
                 value = inputs.oldSec80D,
                 onValueChange = { onUpdate(inputs.copy(oldSec80D = it)) }
             )
+            if (inputs.oldSec80D > 100_000L) {
+                Text(
+                    text = "⚠️ धारा 80D सीमा अधिकतम ₹1,00,000 (दोनों सीनियर सिटीज़न) तक ही मान्य होगी।",
+                    fontSize = 10.5.sp,
+                    color = Color(0xFFB45309),
+                    modifier = Modifier.padding(bottom = 3.dp)
+                )
+            }
 
             ExpandableHeaderBar(
                 title = "80DD, 80DDB, 80E, 80G, 80U, 80TTA/TTB, 80GGA, 80EEA, 80EEB",
-                badgeText = "खोलें",
+                badgeText = if (otherChapter6aSubSum > 0L) "₹${fmt(otherChapter6aSubSum)}" else "खोलें",
                 expanded = expandChapter6A,
                 onToggle = { expandChapter6A = !expandChapter6A }
             )
@@ -514,6 +577,13 @@ private fun CommonOtherIncomeAndTaxCard(
             label = "वेतन बिल के अतिरिक्त आयकर कटौती (अग्रिम कर, TDS आदि)",
             value = inputs.advanceTaxOtherTds,
             onValueChange = { onUpdate(inputs.copy(advanceTaxOtherTds = it)) }
+        )
+        Text(
+            text = "नोट: यहाँ भरी गई अन्य आय (otherIncome) दोनों व्यवस्थाओं में जुड़ती है। Old Regime के धारा 8/9 में अलग ब्याज फ़ील्ड केवल Old Regime में ही लागू होते हैं।",
+            fontSize = 10.sp,
+            lineHeight = 13.5.sp,
+            color = Color(0xFF64748B),
+            modifier = Modifier.padding(top = 4.dp)
         )
     }
 }
