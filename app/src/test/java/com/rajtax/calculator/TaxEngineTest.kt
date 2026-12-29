@@ -226,4 +226,22 @@ class TaxEngineTest {
         assertEquals(3_250L, tax14L.row28Cess4Percent)
         assertEquals(68_250L, tax14L.row31TotalTaxLiability)
     }
+
+    @Test
+    fun autoFill_updatesCcaFromMasterAndUsesFixedPayableLabelSpelling() {
+        val existingRows = listOf(
+            com.rajtax.calculator.model.Ga55aRow(rowIndex = 0, monthNum = 3, label = "Mar/2026", basicPay = 35800L, cca = 0L)
+        )
+        val masterWithCca = MasterData(marchBasicPay = 35800L, ccaAmount = "620")
+        val updatedRows = TaxCalculationEngine.generateGa55aRows(masterWithCca, existingRows)
+        assertEquals(620L, updatedRows[0].cca)
+        assertEquals(620L, updatedRows[11].cca)
+
+        val nilTax = TaxCalculationEngine.calculateTaxNewRegime(
+            listOf(com.rajtax.calculator.model.Ga55aRow(0, 3, "Mar/2026", basicPay = 500_000L)),
+            IncomeDeductionInputs(standardDeduction = 75_000L)
+        )
+        assertEquals(0L, nilTax.payableOrRefundable)
+        assertEquals("Income Tax Payable/Refundable (New Tax Regime)", nilTax.payableLabel)
+    }
 }

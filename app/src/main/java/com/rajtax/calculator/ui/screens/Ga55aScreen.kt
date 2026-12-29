@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -124,6 +127,7 @@ fun Ga55aScreen(
     val fmt = IndianFormat::format
     var editingRow by remember { mutableStateOf<Ga55aRow?>(null) }
     var editingCell by remember { mutableStateOf<CellEditTarget?>(null) }
+    var showCardView by rememberSaveable { mutableStateOf(false) }
     var showBulkTdsDialog by remember { mutableStateOf(false) }
     var showBulkGpfDialog by remember { mutableStateOf(false) }
     var showQuickBillDialog by remember { mutableStateOf(false) }
@@ -199,14 +203,98 @@ fun Ga55aScreen(
                 onDismiss = onDismissImportNote
             )
         }
-        Text(
-            text = "किसी भी सेल/हेडर पर टैप कर 1 क्लिक में बाकी या सभी महीनों में भरें • पूरा Row एडिट करने के लिए Month पर टैप करें",
-            style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFF475569),
-            modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp)
-        )
+        val sumGross = remember(rows) { rows.sumOf { it.grossSalary } }
+        val sumDed = remember(rows) { rows.sumOf { it.totalDeduction } }
+        val sumNet = remember(rows) { rows.sumOf { it.netPayment } }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            SummaryChip("कुल Gross", "₹${fmt(sumGross)}", Color(0xFFECFDF5), Color(0xFF047857), Modifier.weight(1f))
+            SummaryChip("कुल Deduction", "₹${fmt(sumDed)}", Color(0xFFEFF6FF), Color(0xFF1D4ED8), Modifier.weight(1f))
+            SummaryChip("कुल Net", "₹${fmt(sumNet)}", Color(0xFFFFFBEB), Color(0xFFB45309), Modifier.weight(1f))
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 2.dp)
+        ) {
+            Text(
+                text = if (showCardView) {
+                    "कार्ड पर पेंसिल दबाकर पूरा Row या किसी भी सेल को एडिट करें"
+                } else {
+                    "सेल/हेडर पर टैप कर 1 क्लिक में कई माह भरें • Month पर पूरा Row एडिट करें"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF475569),
+                modifier = Modifier.weight(1f).padding(end = 6.dp)
+            )
+            Surface(
+                color = Color(0xFFEFF6FF),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, Color(0xFFBFDBFE))
+            ) {
+                Row(modifier = Modifier.padding(2.dp)) {
+                    Surface(
+                        color = if (!showCardView) Color(0xFF0F2D6B) else Color.Transparent,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.clickable { showCardView = false }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.TableChart,
+                                contentDescription = null,
+                                tint = if (!showCardView) Color.White else Color(0xFF1E3A8A),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                " तालिका",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (!showCardView) Color.White else Color(0xFF1E3A8A)
+                            )
+                        }
+                    }
+                    Surface(
+                        color = if (showCardView) Color(0xFF0F2D6B) else Color.Transparent,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.clickable { showCardView = true }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.ViewAgenda,
+                                contentDescription = null,
+                                tint = if (showCardView) Color.White else Color(0xFF1E3A8A),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                " कार्ड",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (showCardView) Color.White else Color(0xFF1E3A8A)
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
-        Surface(
+        if (showCardView) {
+            Ga55aCardListView(
+                rows = rows,
+                headings = headings,
+                fmt = fmt,
+                onEditRow = { editingRow = it },
+                modifier = Modifier.weight(1f)
+            )
+        } else Surface(
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
             color = Color.White,
@@ -280,9 +368,14 @@ fun Ga55aScreen(
 
                     // Horizontally Scrollable Data Columns
                     Column(modifier = Modifier.horizontalScroll(horizScroll)) {
-                        rows.forEach { row ->
+                        rows.forEachIndexed { rIdx, row ->
+                            val rowBg = when {
+                                row.isSpecialRow -> Color(0xFFFFFBEB)
+                                rIdx % 2 == 1 -> Color(0xFFF8FAFC)
+                                else -> Color.White
+                            }
                             Row(
-                                modifier = Modifier.background(if (row.isSpecialRow) Color(0xFFFFFBF0) else Color.White)
+                                modifier = Modifier.background(rowBg)
                             ) {
                                 Ga55aEditableColumn.ALLOWANCES.forEach { col ->
                                     DataCell(
@@ -381,7 +474,7 @@ fun Ga55aScreen(
     }
 
     if (showBulkTdsDialog) {
-        var tdsValue by remember { mutableStateOf(0L) }
+        var tdsValue by remember(showBulkTdsDialog) { mutableStateOf(firstRegularRow?.incomeTaxTds ?: 0L) }
         AlertDialog(
             onDismissRequest = { showBulkTdsDialog = false },
             title = { Text("12 माह (Mar-Feb) में समान TDS भरें") },
@@ -404,7 +497,7 @@ fun Ga55aScreen(
     }
 
     if (showBulkGpfDialog) {
-        var gpfValue by remember { mutableStateOf(0L) }
+        var gpfValue by remember(showBulkGpfDialog) { mutableStateOf(firstRegularRow?.gpf ?: 0L) }
         AlertDialog(
             onDismissRequest = { showBulkGpfDialog = false },
             title = { Text("12 माह (Mar-Feb) में समान GPF/GPF 2004 भरें") },
@@ -476,6 +569,123 @@ private fun resolveDisplayLabel(row: Ga55aRow, headings: Ga55aHeadings): String 
         19 -> headings.other2Title
         else -> row.label
     }.replace("\n", " ")
+}
+
+@Composable
+private fun Ga55aCardListView(
+    rows: List<Ga55aRow>,
+    headings: Ga55aHeadings,
+    fmt: (Long) -> String,
+    onEditRow: (Ga55aRow) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activeRows = remember(rows) {
+        rows.filter { !it.isSpecialRow || it.grossSalary > 0L || it.totalDeduction > 0L }
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 8.dp)
+    ) {
+        activeRows.forEach { row ->
+            val label = resolveDisplayLabel(row, headings)
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (row.isSpecialRow) Color(0xFFFFFBF0) else Color.White
+                ),
+                border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onEditRow(row) }
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f).padding(end = 6.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp,
+                                color = Color(0xFF0F172A),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                color = Color(0xFFF1F5F9),
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(0.6.dp, Color(0xFFCBD5E1))
+                            ) {
+                                Text(
+                                    text = if (row.isSpecialRow) "Special Bill" else "Regular Salary",
+                                    fontSize = 10.sp,
+                                    color = Color(0xFF334155),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        IconButton(onClick = { onEditRow(row) }, modifier = Modifier.size(30.dp)) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit Row",
+                                tint = Color(0xFFB45309),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Basic: ₹${fmt(row.basicPay)}", fontSize = 11.5.sp, color = Color(0xFF475569))
+                        Text("DA: ₹${fmt(row.da)}", fontSize = 11.5.sp, color = Color(0xFF475569))
+                        Text("HRA: ₹${fmt(row.hra)}", fontSize = 11.5.sp, color = Color(0xFF475569))
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Gross: ₹${fmt(row.grossSalary)}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                        Text("Ded: ₹${fmt(row.totalDeduction)}", fontSize = 11.5.sp, color = Color(0xFF334155))
+                        Text("Net: ₹${fmt(row.netPayment)}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF047857))
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("ITax/TDS: ₹${fmt(row.incomeTaxTds)}", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB91C1C))
+                        if (row.billInfo.isNotBlank()) {
+                            Text(
+                                text = "Bill: ${row.billInfo}",
+                                fontSize = 10.5.sp,
+                                color = Color(0xFF1D4ED8),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        }
+                    }
+                    val extras = buildList {
+                        if (row.gpf > 0L) add("GPF: ₹${fmt(row.gpf)}")
+                        if (row.si > 0L) add("SI: ₹${fmt(row.si)}")
+                        if (row.siLoanInt > 0L) add("SI Loan: ₹${fmt(row.siLoanInt)}")
+                        if (row.rghs > 0L) add("RGHS: ₹${fmt(row.rghs)}")
+                        if (row.otherDeduction > 0L) add("Other Ded: ₹${fmt(row.otherDeduction)}")
+                    }
+                    if (extras.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(extras.joinToString("  •  "), fontSize = 10.5.sp, color = Color(0xFF64748B))
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -644,6 +854,7 @@ private fun EditCellDialog(
                     }
 
                     if (!row.isSpecialRow && remainingRows.size in 2..11) {
+                        val lastLabel = remainingRows.lastOrNull()?.let { resolveDisplayLabel(it, headings) } ?: "Feb"
                         FilledTonalButton(
                             onClick = {
                                 onApplyBatch(remainingRows.associate { it.rowIndex to applyToRow(it) })
@@ -654,7 +865,7 @@ private fun EditCellDialog(
                             Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "$rowDisplay से Feb/2027 तक (${remainingRows.size} माह) भरें",
+                                text = "$rowDisplay से $lastLabel तक (${remainingRows.size} माह) भरें",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp
                             )
@@ -850,4 +1061,28 @@ private fun QuickBillTvDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+private fun SummaryChip(
+    label: String,
+    value: String,
+    bg: Color,
+    fg: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(0.8.dp, fg.copy(alpha = 0.2f)),
+        modifier = modifier
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp)
+        ) {
+            Text(text = label, fontSize = 9.5.sp, color = fg.copy(alpha = 0.85f), fontWeight = FontWeight.Medium)
+            Text(text = value, fontSize = 11.5.sp, color = fg, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }

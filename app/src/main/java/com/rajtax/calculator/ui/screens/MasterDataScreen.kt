@@ -1,5 +1,7 @@
 package com.rajtax.calculator.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,9 +20,6 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,18 +52,14 @@ fun MasterDataScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        FilledTonalButton(
+        GradientActionButton(
+            text = "IFMS 3.0 GA55A PDF अपलोड करें",
+            subtitle = "मौजूदा प्रोफ़ाइल में वेतन व कटौती डेटा Auto-Fill करें",
+            icon = Icons.Default.UploadFile,
             onClick = onImportIfmsPdf,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
-        ) {
-            Icon(Icons.Default.UploadFile, contentDescription = null)
-            Text(
-                " IFMS 3.0 GA55A PDF अपलोड करके Auto-Fill करें",
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp
-            )
-        }
+            gradientColors = listOf(Color(0xFF065F46), Color(0xFF059669), Color(0xFF10B981)),
+            modifier = Modifier.padding(bottom = 6.dp)
+        )
         SectionCard(
             title = "कार्यालय विवरण (Office Details)",
             icon = Icons.Default.AccountBalance
@@ -204,7 +200,8 @@ fun MasterDataScreen(
 
         SectionCard(
             title = "DA % सेटिंग्स (भविष्य में बदलाव हेतु)",
-            icon = Icons.Default.Percent
+            icon = Icons.Default.Percent,
+            badgeText = "${master.daRateMarApr}% → ${master.daRateMayOct}% → ${master.daRateNovFeb}%"
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumberInputField("Mar-Apr %", master.daRateMarApr.toLong(), {
@@ -220,23 +217,12 @@ fun MasterDataScreen(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        Button(
-            onClick = {
-                onRequestAutoFill(master)
-            },
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-        ) {
-            Icon(Icons.Default.AutoFixHigh, contentDescription = null)
-            Text(
-                " GA55A शीट Auto-Fill करें और देखें",
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.5.sp
-            )
-        }
+        GradientActionButton(
+            text = "GA55A शीट Auto-Fill करें और देखें",
+            icon = Icons.Default.AutoFixHigh,
+            onClick = { onRequestAutoFill(master) },
+            height = 50.dp
+        )
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(
             onClick = { onUpdate(master, false) },
@@ -256,11 +242,14 @@ private fun ToggleTile(
     onCheckedChange: (Boolean) -> Unit
 ) {
     Surface(
-        color = if (checked) Color(0xFFF0F6FF) else Color(0xFFF8FAFC),
+        color = if (checked) Color(0xFFEFF6FF) else Color(0xFFF8FAFC),
         shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, if (checked) Color(0xFF93C5FD) else Color(0xFFE2E8F0)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onCheckedChange(!checked) }
     ) {
         Row(
             modifier = Modifier

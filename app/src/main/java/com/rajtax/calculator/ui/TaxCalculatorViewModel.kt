@@ -16,6 +16,7 @@ import com.rajtax.calculator.model.Ga55aHeadings
 import com.rajtax.calculator.model.Ga55aRow
 import com.rajtax.calculator.model.IncomeDeductionInputs
 import com.rajtax.calculator.model.MasterData
+import com.rajtax.calculator.model.TaxComparisonSummary
 import com.rajtax.calculator.model.TaxComputationResult
 import com.rajtax.calculator.ui.screens.AutoFillDiffNote
 import com.rajtax.calculator.ui.screens.StructuredNoteData
@@ -46,13 +47,16 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
                 }.getOrNull()
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _currentBundle = MutableStateFlow<EmployeeProfileBundle?>(null)
     val currentBundle: StateFlow<EmployeeProfileBundle?> = _currentBundle.asStateFlow()
 
     private val _taxResult = MutableStateFlow<TaxComputationResult?>(null)
     val taxResult: StateFlow<TaxComputationResult?> = _taxResult.asStateFlow()
+
+    private val _taxComparison = MutableStateFlow<TaxComparisonSummary?>(null)
+    val taxComparison: StateFlow<TaxComparisonSummary?> = _taxComparison.asStateFlow()
 
     private val _lastImportNote = MutableStateFlow<StructuredNoteData?>(null)
     val lastImportNote: StateFlow<StructuredNoteData?> = _lastImportNote.asStateFlow()
@@ -99,7 +103,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
         val normalized = bundle.copy(rows = rows)
         currentFromIfmsPdf = bundle.master.importedFromPdf
         _currentBundle.value = normalized
-        _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(rows, normalized.deductions, cfg)
+        recomputeTaxes(normalized, cfg)
     }
 
     fun createNewEmployee() {
@@ -126,9 +130,10 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun duplicateEmployee(bundle: EmployeeProfileBundle) {
+        val baseName = bundle.master.employeeName.ifBlank { "Employee" }
         val copy = bundle.copy(
             id = 0L,
-            master = bundle.master.copy(employeeName = "${bundle.master.employeeName} (Copy)"),
+            master = bundle.master.copy(employeeName = "$baseName (Copy)"),
             updatedAt = System.currentTimeMillis()
         )
         viewModelScope.launch {
@@ -152,6 +157,8 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
             if (_currentBundle.value?.id == bundle.id) {
                 _currentBundle.value = null
                 _taxResult.value = null
+                _taxComparison.value = null
+                _lastImportNote.value = null
             }
         }
     }
@@ -296,23 +303,30 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun importBackupJson(jsonText: String): Int {
-        var importedCount = 0
-        viewModelScope.launch {
+        val bundles = runCatching {
             val trimmed = jsonText.trim()
             if (trimmed.startsWith("[")) {
                 val arr = JSONArray(trimmed)
-                for (i in 0 until arr.length()) {
-                    val bundle = ProfileJsonSerializer.fromJson(arr.getJSONObject(i).toString(), id = 0L)
-                    saveBundleToDb(bundle)
-                    importedCount++
+                (0 until arr.length()).map { i ->
+                    ProfileJsonSerializer.fromJson(arr.getJSONObject(i).toString(), id = 0L)
                 }
             } else {
-                val bundle = ProfileJsonSerializer.fromJson(trimmed, id = 0L)
-                saveBundleToDb(bundle)
-                importedCount++
+                listOf(ProfileJsonSerializer.fromJson(trimmed, id = 0L))
+            }
+        }.getOrDefault(emptyList())
+        if (bundles.isNotEmpty()) {
+            viewModelScope.launch {
+                var firstSaved: EmployeeProfileBundle? = null
+                bundles.forEach { bundle ->
+                    val newId = saveBundleToDb(bundle)
+                    if (firstSaved == null) firstSaved = bundle.copy(id = newId)
+                }
+                if (_currentBundle.value == null && firstSaved != null) {
+                    selectBundle(firstSaved!!)
+                }
             }
         }
-        return importedCount
+        return bundles.size
     }
 
     fun verifyControllerPassword(candidate: String): Boolean = configRepo.verifyPassword(candidate)
@@ -366,20 +380,12 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
                         updatedAt = System.currentTimeMillis()
                     )
                     _currentBundle.value = updatedCur
-                    _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(
-                        updatedCur.rows,
-                        updatedCur.deductions,
-                        newConfig
-                    )
+                    recomputeTaxes(updatedCur, newConfig)
                 }
             }
         } else {
             _currentBundle.value?.let { cur ->
-                _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(
-                    cur.rows,
-                    cur.deductions,
-                    newConfig
-                )
+                recomputeTaxes(cur, newConfig)
             }
         }
     }
@@ -388,11 +394,7 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
         val defaults = configRepo.resetConfig()
         _budgetConfig.value = defaults
         _currentBundle.value?.let { cur ->
-            _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(
-                cur.rows,
-                cur.deductions,
-                defaults
-            )
+            recomputeTaxes(cur, defaults)
         }
         return defaults
     }
@@ -407,14 +409,16 @@ class TaxCalculatorViewModel(application: Application) : AndroidViewModel(applic
         }.getOrDefault(false)
     }
 
+    private fun recomputeTaxes(bundle: EmployeeProfileBundle, cfg: BudgetConfig) {
+        val comparison = TaxCalculationEngine.calculateComparison(bundle.rows, bundle.deductions, cfg)
+        _taxResult.value = comparison.newRegime
+        _taxComparison.value = comparison
+    }
+
     private fun persistAndEmit(updated: EmployeeProfileBundle) {
         val stamped = updated.copy(updatedAt = System.currentTimeMillis())
         _currentBundle.value = stamped
-        _taxResult.value = TaxCalculationEngine.calculateTaxNewRegime(
-            stamped.rows,
-            stamped.deductions,
-            _budgetConfig.value
-        )
+        recomputeTaxes(stamped, _budgetConfig.value)
         viewModelScope.launch {
             val id = saveBundleToDb(stamped)
             if (stamped.id == 0L) {

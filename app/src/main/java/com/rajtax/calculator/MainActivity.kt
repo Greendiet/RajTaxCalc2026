@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -64,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -71,22 +74,28 @@ import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.importpdf.IfmsGa55aPdfParser
 import com.rajtax.calculator.importpdf.IfmsImportResult
 import com.rajtax.calculator.model.MasterData
+import com.rajtax.calculator.model.SelectedTaxRegime
 import com.rajtax.calculator.print.PdfReportGenerator
 import com.rajtax.calculator.print.ReportPrinter
 import com.rajtax.calculator.ui.TaxCalculatorViewModel
+import com.rajtax.calculator.ui.screens.AppUpdateDialog
 import com.rajtax.calculator.ui.screens.AutoFillDiffConfirmDialog
 import com.rajtax.calculator.ui.screens.AutoFillDiffNote
 import com.rajtax.calculator.ui.screens.EmployeeListScreen
 import com.rajtax.calculator.ui.screens.ExtraPaymentsToOtherDialog
 import com.rajtax.calculator.ui.screens.Ga55aScreen
 import com.rajtax.calculator.ui.screens.IfmsImportPreviewDialog
-import com.rajtax.calculator.ui.screens.IncomeDeductionScreen
 import com.rajtax.calculator.ui.screens.MasterControllerAuthDialog
 import com.rajtax.calculator.ui.screens.MasterControllerDialog
 import com.rajtax.calculator.ui.screens.MasterDataScreen
+import com.rajtax.calculator.ui.screens.NewRegimeDeductionScreen
+import com.rajtax.calculator.ui.screens.OldRegimeDeductionScreen
 import com.rajtax.calculator.ui.screens.TaxPreviewScreen
 import com.rajtax.calculator.ui.screens.WelcomeCreatorDialog
 import com.rajtax.calculator.ui.theme.RajTaxTheme
+import com.rajtax.calculator.update.AppUpdateInfo
+import com.rajtax.calculator.update.GitHubUpdateChecker
+import com.rajtax.calculator.update.UpdateCheckResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -104,6 +113,7 @@ class MainActivity : ComponentActivity() {
                 val profiles by vm.profiles.collectAsState()
                 val currentBundle by vm.currentBundle.collectAsState()
                 val taxResult by vm.taxResult.collectAsState()
+                val taxComparison by vm.taxComparison.collectAsState()
                 val importNote by vm.lastImportNote.collectAsState()
                 val budgetConfig by vm.budgetConfig.collectAsState()
 
@@ -111,7 +121,8 @@ class MainActivity : ComponentActivity() {
                     NavTabItem("Employees", Icons.Default.People),
                     NavTabItem("Master", Icons.Default.Badge),
                     NavTabItem("GA55A", Icons.Default.TableChart),
-                    NavTabItem("Deductions", Icons.Default.AccountBalanceWallet),
+                    NavTabItem("New Regime", Icons.Default.AccountBalanceWallet),
+                    NavTabItem("Old Regime", Icons.Default.Savings),
                     NavTabItem("Tax & Print", Icons.Default.PictureAsPdf)
                 )
 
@@ -129,6 +140,19 @@ class MainActivity : ComponentActivity() {
                 var pendingAutoFillDiff by remember { mutableStateOf<Pair<MasterData, AutoFillDiffNote>?>(null) }
                 var showControllerAuthDialog by remember { mutableStateOf(false) }
                 var showControllerDialog by remember { mutableStateOf(false) }
+                var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+                var showUpdateDialog by rememberSaveable { mutableStateOf(false) }
+
+                // Silent check once on app open; fails silently when offline
+                LaunchedEffect(Unit) {
+                    val res = withContext(Dispatchers.IO) {
+                        GitHubUpdateChecker.checkLatestRelease(context)
+                    }
+                    if (res is UpdateCheckResult.UpdateAvailable) {
+                        availableUpdate = res.info
+                        showUpdateDialog = true
+                    }
+                }
 
                 LaunchedEffect(pagerState.settledPage) {
                     val page = pagerState.settledPage
@@ -137,7 +161,7 @@ class MainActivity : ComponentActivity() {
                     } else if (tabHistory.lastOrNull() != page) {
                         tabHistory.add(page)
                     }
-                    tabScrollState.animateScrollTo((page * 170).coerceAtLeast(0))
+                    tabScrollState.animateScrollTo((page * 185 - 140).coerceAtLeast(0))
                 }
 
                 BackHandler(enabled = pagerState.currentPage != 0 || tabHistory.size > 1) {
@@ -162,7 +186,7 @@ class MainActivity : ComponentActivity() {
                         coroutineScope.launch {
                             val parsed = runCatching {
                                 withContext(Dispatchers.IO) {
-                                    IfmsGa55aPdfParser.parseFromUri(context, pickedUri, base)
+                                    IfmsGa55aPdfParser.parseFromUri(context, pickedUri, base, budgetConfig)
                                 }
                             }
                             isParsingPdf = false
@@ -205,9 +229,10 @@ class MainActivity : ComponentActivity() {
                     uri?.let {
                         runCatching {
                             val text = context.contentResolver.openInputStream(it)?.bufferedReader()?.use { r -> r.readText() }
-                            if (!text.isNullOrBlank()) vm.importBackupJson(text)
-                        }.onSuccess {
-                            Toast.makeText(context, "Backup restored!", Toast.LENGTH_SHORT).show()
+                            if (!text.isNullOrBlank()) vm.importBackupJson(text) else 0
+                        }.onSuccess { count ->
+                            val msg = if (count > 0) "Backup restored ($count employees)!" else "अमान्य या खाली Backup JSON फाइल!"
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         }.onFailure { e ->
                             Toast.makeText(context, "Import failed: ${e.message}", Toast.LENGTH_LONG).show()
                         }
@@ -251,10 +276,18 @@ class MainActivity : ComponentActivity() {
                 ) { uri ->
                     val b = vm.currentBundle.value
                     val t = vm.taxResult.value
+                    val cmp = vm.taxComparison.value
                     if (uri != null && b != null && t != null) {
                         runCatching {
                             context.contentResolver.openOutputStream(uri, "wt")?.use { os ->
-                                PdfReportGenerator.writeCombinedPdf(b, t, os, vm.budgetConfig.value)
+                                PdfReportGenerator.writeCombinedPdf(
+                                    bundle = b,
+                                    tax = t,
+                                    out = os,
+                                    config = vm.budgetConfig.value,
+                                    oldTax = cmp?.oldRegime,
+                                    selectedRegime = cmp?.selectedRegime ?: SelectedTaxRegime.NEW
+                                )
                             }
                         }.onSuccess {
                             Toast.makeText(context, "PDF saved successfully!", Toast.LENGTH_SHORT).show()
@@ -291,20 +324,84 @@ class MainActivity : ComponentActivity() {
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                     currentBundle?.let { b ->
-                                        Surface(
-                                            color = Color.White.copy(alpha = 0.16f),
-                                            shape = RoundedCornerShape(50),
-                                            modifier = Modifier.padding(top = 4.dp)
+                                        val isOld = b.deductions.selectedRegime == SelectedTaxRegime.OLD
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.padding(top = 4.dp, end = 8.dp)
                                         ) {
+                                            Surface(
+                                                color = Color.White.copy(alpha = 0.16f),
+                                                shape = RoundedCornerShape(50),
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            ) {
+                                                Text(
+                                                    text = "${b.master.employeeName.ifBlank { "New Employee" }} • ${b.master.payLevel}",
+                                                    color = Color.White,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                            Surface(
+                                                color = Color.White.copy(alpha = 0.22f),
+                                                shape = RoundedCornerShape(50),
+                                                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.35f))
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(6.dp)
+                                                            .clip(CircleShape)
+                                                            .background(if (isOld) Color(0xFFFBBF24) else Color(0xFF93C5FD))
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = if (isOld) "Old" else "New",
+                                                        color = Color.White,
+                                                        fontSize = 9.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (availableUpdate != null) {
+                                    Surface(
+                                        color = Color(0xFF10B981),
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable { showUpdateDialog = true }
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.SystemUpdate,
+                                                contentDescription = "Update Available",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(3.dp))
                                             Text(
-                                                text = "${b.master.employeeName.ifBlank { "New Employee" }} • ${b.master.payLevel}",
+                                                text = "Update",
                                                 color = Color.White,
                                                 fontSize = 11.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                                                fontWeight = FontWeight.Bold
                                             )
                                         }
                                     }
+                                    Spacer(modifier = Modifier.width(6.dp))
                                 }
                                 Surface(
                                     color = Color.White.copy(alpha = 0.18f),
@@ -378,6 +475,11 @@ class MainActivity : ComponentActivity() {
                                         Surface(
                                             color = bg,
                                             shape = RoundedCornerShape(50),
+                                            border = BorderStroke(
+                                                width = if (selected) 0.dp else 0.8.dp,
+                                                color = if (selected) Color.Transparent else Color(0xFFE2E8F0)
+                                            ),
+                                            shadowElevation = if (selected) 3.dp else 0.dp,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(50))
                                                 .clickable {
@@ -412,15 +514,28 @@ class MainActivity : ComponentActivity() {
                     },
                     bottomBar = {
                         val t = taxResult
-                        if (t != null && pagerState.currentPage in 1..3) {
+                        val cmp = taxComparison
+                        if (t != null && pagerState.currentPage in 1..4) {
+                            val activeLiability = if (cmp?.selectedRegime == SelectedTaxRegime.OLD) {
+                                cmp.oldRegime.totalTaxLiability
+                            } else {
+                                t.row31TotalTaxLiability
+                            }
+                            val activePayable = if (cmp?.selectedRegime == SelectedTaxRegime.OLD) {
+                                cmp.oldRegime.payableOrRefundable
+                            } else {
+                                t.payableOrRefundable
+                            }
+                            val activeRegimeTag = if (cmp?.selectedRegime == SelectedTaxRegime.OLD) "Old" else "New"
                             Surface(
-                                shadowElevation = 10.dp,
+                                shadowElevation = 12.dp,
                                 color = Color.White,
-                                border = BorderStroke(0.5.dp, Color(0xFFE2E8F0)),
+                                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                                border = BorderStroke(0.8.dp, Color(0xFFE2E8F0)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        coroutineScope.launch { pagerState.animateScrollToPage(4) }
+                                        coroutineScope.launch { pagerState.animateScrollToPage(5) }
                                     }
                             ) {
                                 Row(
@@ -440,16 +555,16 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("Tax Liability", fontSize = 10.sp, color = Color(0xFF64748B))
+                                        Text("Tax ($activeRegimeTag)", fontSize = 10.sp, color = Color(0xFF64748B))
                                         Text(
-                                            "₹${IndianFormat.format(t.row31TotalTaxLiability)}",
+                                            "₹${IndianFormat.format(activeLiability)}",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFF1D4ED8)
                                         )
                                     }
-                                    val isPayable = t.payableOrRefundable > 0L
-                                    val isRefundable = t.payableOrRefundable < 0L
+                                    val isPayable = activePayable > 0L
+                                    val isRefundable = activePayable < 0L
                                     val statusBg = if (isPayable) Color(0xFFFEF2F2) else Color(0xFFECFDF5)
                                     val statusBorder = if (isPayable) Color(0xFFFECACA) else Color(0xFFA7F3D0)
                                     val statusColor = if (isPayable) Color(0xFFC00000) else Color(0xFF047857)
@@ -459,9 +574,9 @@ class MainActivity : ComponentActivity() {
                                         else -> "Tax Nil • PDF →"
                                     }
                                     val statusAmt = if (isRefundable) {
-                                        "₹${IndianFormat.format(abs(t.payableOrRefundable))}"
+                                        "₹${IndianFormat.format(abs(activePayable))}"
                                     } else {
-                                        "₹${IndianFormat.format(t.payableOrRefundable)}"
+                                        "₹${IndianFormat.format(activePayable)}"
                                     }
                                     Surface(
                                         color = statusBg,
@@ -497,6 +612,7 @@ class MainActivity : ComponentActivity() {
                             0 -> EmployeeListScreen(
                                 profiles = profiles,
                                 selectedId = bundle?.id,
+                                config = budgetConfig,
                                 onSelect = {
                                     vm.selectBundle(it)
                                     coroutineScope.launch { pagerState.animateScrollToPage(1) }
@@ -550,37 +666,68 @@ class MainActivity : ComponentActivity() {
                             } else EmptySelectionPrompt()
 
                             3 -> if (bundle != null) {
-                                IncomeDeductionScreen(
+                                NewRegimeDeductionScreen(
                                     inputs = bundle.deductions,
+                                    comparison = taxComparison,
                                     config = budgetConfig,
                                     onUpdate = { vm.updateDeductions(it) }
                                 )
                             } else EmptySelectionPrompt()
 
-                            4 -> if (bundle != null && taxResult != null) {
+                            4 -> if (bundle != null) {
+                                OldRegimeDeductionScreen(
+                                    inputs = bundle.deductions,
+                                    rows = bundle.rows,
+                                    comparison = taxComparison,
+                                    config = budgetConfig,
+                                    onUpdate = { vm.updateDeductions(it) }
+                                )
+                            } else EmptySelectionPrompt()
+
+                            5 -> if (bundle != null && taxResult != null) {
                                 TaxPreviewScreen(
                                     bundle = bundle,
                                     tax = taxResult!!,
+                                    comparison = taxComparison,
                                     config = budgetConfig,
+                                    onSelectRegime = { chosen ->
+                                        vm.updateDeductions(bundle.deductions.copy(selectedRegime = chosen))
+                                    },
                                     onOpenCombinedPdf = {
                                         val latestB = vm.currentBundle.value ?: bundle
                                         val latestT = vm.taxResult.value ?: taxResult!!
+                                        val cmp = vm.taxComparison.value
                                         ReportPrinter.openOrShareCombinedPdf(
-                                            this@MainActivity, latestB, latestT, budgetConfig, share = false
+                                            this@MainActivity,
+                                            latestB,
+                                            latestT,
+                                            budgetConfig,
+                                            share = false,
+                                            oldTax = cmp?.oldRegime,
+                                            selectedRegime = cmp?.selectedRegime ?: SelectedTaxRegime.NEW
                                         )
                                     },
                                     onSaveCombinedPdf = {
                                         val latestB = vm.currentBundle.value ?: bundle
+                                        val cmp = vm.taxComparison.value
+                                        val regimeTag = if (cmp?.selectedRegime == SelectedTaxRegime.OLD) "OldRegime" else "NewRegime"
                                         val safeName = latestB.master.employeeName
                                             .ifBlank { "Employee" }
                                             .replace(Regex("[^A-Za-z0-9_]"), "_")
-                                        savePdfLauncher.launch("GA55A_Tax_${safeName}_${budgetConfig.fyFileSuffix}_${System.currentTimeMillis()}.pdf")
+                                        savePdfLauncher.launch("GA55A_Tax_${regimeTag}_${safeName}_${budgetConfig.fyFileSuffix}_${System.currentTimeMillis()}.pdf")
                                     },
                                     onShareCombinedPdf = {
                                         val latestB = vm.currentBundle.value ?: bundle
                                         val latestT = vm.taxResult.value ?: taxResult!!
+                                        val cmp = vm.taxComparison.value
                                         ReportPrinter.openOrShareCombinedPdf(
-                                            this@MainActivity, latestB, latestT, budgetConfig, share = true
+                                            this@MainActivity,
+                                            latestB,
+                                            latestT,
+                                            budgetConfig,
+                                            share = true,
+                                            oldTax = cmp?.oldRegime,
+                                            selectedRegime = cmp?.selectedRegime ?: SelectedTaxRegime.NEW
                                         )
                                     },
                                     onPrintGa55a = {
@@ -590,7 +737,15 @@ class MainActivity : ComponentActivity() {
                                     onPrintTaxSheet = {
                                         val latestB = vm.currentBundle.value ?: bundle
                                         val latestT = vm.taxResult.value ?: taxResult!!
-                                        ReportPrinter.printTaxNewRegime(this@MainActivity, latestB, latestT, budgetConfig)
+                                        val cmp = vm.taxComparison.value
+                                        ReportPrinter.printTaxNewRegime(
+                                            this@MainActivity,
+                                            latestB,
+                                            latestT,
+                                            budgetConfig,
+                                            oldTax = cmp?.oldRegime,
+                                            selectedRegime = cmp?.selectedRegime ?: SelectedTaxRegime.NEW
+                                        )
                                     }
                                 )
                             } else EmptySelectionPrompt()
@@ -601,8 +756,46 @@ class MainActivity : ComponentActivity() {
                 if (showWelcomeDialog) {
                     WelcomeCreatorDialog(
                         fyLabel = budgetConfig.fyLabel,
+                        onCheckUpdate = {
+                            Toast.makeText(context, "GitHub पर अपडेट जाँचा जा रहा है...", Toast.LENGTH_SHORT).show()
+                            coroutineScope.launch {
+                                val res = withContext(Dispatchers.IO) {
+                                    GitHubUpdateChecker.checkLatestRelease(context)
+                                }
+                                when (res) {
+                                    is UpdateCheckResult.UpdateAvailable -> {
+                                        availableUpdate = res.info
+                                        showWelcomeDialog = false
+                                        showUpdateDialog = true
+                                    }
+                                    is UpdateCheckResult.UpToDate -> {
+                                        Toast.makeText(
+                                            context,
+                                            "आपका ऐप लेटेस्ट है ✅ (v${res.currentVersionName})",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                    UpdateCheckResult.OfflineOrUnavailable -> {
+                                        Toast.makeText(
+                                            context,
+                                            "इंटरनेट उपलब्ध नहीं है या GitHub से संपर्क नहीं हो सका।",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            }
+                        },
                         onDismiss = { showWelcomeDialog = false }
                     )
+                }
+
+                if (showUpdateDialog && !showWelcomeDialog) {
+                    availableUpdate?.let { upd ->
+                        AppUpdateDialog(
+                            update = upd,
+                            onDismiss = { showUpdateDialog = false }
+                        )
+                    }
                 }
 
                 if (showControllerAuthDialog) {

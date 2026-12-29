@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -30,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +52,7 @@ import com.rajtax.calculator.R
 @Composable
 fun WelcomeCreatorDialog(
     fyLabel: String = "2026-27",
+    onCheckUpdate: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     Dialog(
@@ -236,10 +239,11 @@ fun WelcomeCreatorDialog(
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        FeatureLine("100% Safe & Offline • सारी प्रक्रिया आपके डिवाइस पर ही")
-                        FeatureLine("Exact A4 GA55A & Tax (New Regime) PDF")
-                        FeatureLine("Arrear / Fixation / Other (Yes/No) व 1-क्लिक सेल फिल")
-                        FeatureLine("Auto-Fill रिव्यू (Checkbox चुनें) व PDF GPF सुरक्षित")
+                        FeatureLine("100% Safe & Offline • इंटरनेट केवल अपडेट जाँचने हेतु")
+                        FeatureLine("New व Old Tax Regime तुलना व बेहतर विकल्प")
+                        FeatureLine("Exact A4 GA55A, New & Old Regime Tax PDF")
+                        FeatureLine("Arrear / Fixation (Yes/No) व 1-क्लिक सेल फिल")
+                        FeatureLine("Auto-Fill रिव्यू (Checkbox) व PDF GPF सुरक्षित")
                     }
                 }
 
@@ -261,7 +265,22 @@ fun WelcomeCreatorDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                if (onCheckUpdate != null) {
+                    TextButton(
+                        onClick = onCheckUpdate,
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SystemUpdate,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("GitHub से नया अपडेट जाँचें", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
             }
         }
     }

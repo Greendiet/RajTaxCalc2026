@@ -21,16 +21,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -55,16 +55,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rajtax.calculator.data.EmployeeProfileBundle
 import com.rajtax.calculator.engine.IndianFormat
 import com.rajtax.calculator.engine.TaxCalculationEngine
+import com.rajtax.calculator.model.BudgetConfig
+import com.rajtax.calculator.model.SelectedTaxRegime
+import kotlin.math.abs
 
 @Composable
 fun EmployeeListScreen(
     profiles: List<EmployeeProfileBundle>,
     selectedId: Long?,
+    config: BudgetConfig = BudgetConfig.default(),
     onSelect: (EmployeeProfileBundle) -> Unit,
     onCreateNew: () -> Unit,
     onImportIfmsPdf: () -> Unit,
@@ -103,26 +108,20 @@ fun EmployeeListScreen(
                 .padding(padding)
                 .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            Button(
+            GradientActionButton(
+                text = "IFMS 3.0 GA55A PDF से Auto-Fill करें",
+                subtitle = "PDF अपलोड करें • 10 सेकंड में पूरी शीट व टैक्स तैयार",
+                icon = Icons.Default.UploadFile,
                 onClick = onImportIfmsPdf,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                contentPadding = PaddingValues(vertical = 12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text(
-                    " IFMS 3.0 GA55A PDF से Auto-Fill करें",
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                gradientColors = listOf(Color(0xFF065F46), Color(0xFF059669), Color(0xFF10B981))
+            )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 FilledTonalButton(
                     onClick = onExportJson,
@@ -130,8 +129,8 @@ fun EmployeeListScreen(
                     contentPadding = PaddingValues(vertical = 10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(" Backup JSON", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Text(" Backup JSON", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
                 FilledTonalButton(
                     onClick = onImportJson,
@@ -139,8 +138,27 @@ fun EmployeeListScreen(
                     contentPadding = PaddingValues(vertical = 10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(" Restore JSON", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Text(" Restore JSON", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Surface(
+                    color = Color(0xFFEFF6FF),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Color(0xFFBFDBFE))
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                    ) {
+                        Icon(Icons.Default.People, contentDescription = null, tint = Color(0xFF1D4ED8), modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${profiles.size}",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.5.sp,
+                            color = Color(0xFF0F2D6B)
+                        )
+                    }
                 }
             }
 
@@ -170,14 +188,55 @@ fun EmployeeListScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            LazyColumn(
+            if (filtered.isEmpty()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(24.dp)
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Surface(
+                            color = Color(0xFFEFF6FF),
+                            shape = CircleShape,
+                            modifier = Modifier.size(64.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.People,
+                                    contentDescription = null,
+                                    tint = Color(0xFF2563EB),
+                                    modifier = Modifier.size(32.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = if (search.isNotBlank()) "कोई मेल खाने वाला कार्मिक नहीं मिला" else "अभी कोई कार्मिक जोड़ा नहीं गया है",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = Color(0xFF1E293B)
+                        )
+                        Text(
+                            text = if (search.isNotBlank()) "सर्च शब्द बदलकर दोबारा देखें" else "ऊपर से GA55A PDF अपलोड करें या नीचे 'नया कार्मिक' दबाएँ",
+                            fontSize = 12.sp,
+                            color = Color(0xFF64748B)
+                        )
+                    }
+                }
+            } else LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 84.dp)
             ) {
                 items(filtered, key = { it.id }) { bundle ->
-                    val tax = remember(bundle) {
-                        TaxCalculationEngine.calculateTaxNewRegime(bundle.rows, bundle.deductions)
+                    val cmp = remember(bundle, config) {
+                        TaxCalculationEngine.calculateComparison(bundle.rows, bundle.deductions, config)
                     }
+                    val isOld = cmp.selectedRegime == SelectedTaxRegime.OLD
+                    val activeGross = if (isOld) cmp.oldRegime.grossSalary else cmp.newRegime.row2GrossSalary
+                    val activeLiability = if (isOld) cmp.oldLiability else cmp.newLiability
+                    val activePayable = if (isOld) cmp.oldRegime.payableOrRefundable else cmp.newRegime.payableOrRefundable
                     val isSelected = bundle.id == selectedId
                     val name = bundle.master.employeeName.ifBlank { "Unnamed Employee" }
                     val initials = name.split(" ")
@@ -192,7 +251,7 @@ fun EmployeeListScreen(
                             containerColor = if (isSelected) Color(0xFFF0F5FF) else Color.White
                         ),
                         border = BorderStroke(
-                            width = if (isSelected) 1.5.dp else 1.dp,
+                            width = if (isSelected) 1.6.dp else 1.dp,
                             color = if (isSelected) MaterialTheme.colorScheme.secondary else Color(0xFFE2E8F0)
                         ),
                         elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 4.dp else 2.dp),
@@ -213,7 +272,7 @@ fun EmployeeListScreen(
                                         .background(
                                             Brush.linearGradient(
                                                 colors = if (isSelected) {
-                                                    listOf(Color(0xFF0F2D6B), Color(0xFF2563EB))
+                                                    listOf(Color(0xFF0B1E4B), Color(0xFF2563EB))
                                                 } else {
                                                     listOf(Color(0xFF475569), Color(0xFF64748B))
                                                 }
@@ -231,17 +290,64 @@ fun EmployeeListScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
 
                                 Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFF0F172A),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.CheckCircle,
+                                                contentDescription = "Selected",
+                                                tint = Color(0xFF2563EB),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Surface(
+                                            color = if (isOld) Color(0xFFFEF3C7) else Color(0xFFEFF6FF),
+                                            shape = RoundedCornerShape(50),
+                                            border = BorderStroke(
+                                                0.8.dp,
+                                                if (isOld) Color(0xFFF59E0B) else Color(0xFF93C5FD)
+                                            )
+                                        ) {
+                                            Text(
+                                                text = if (isOld) "Old" else "New",
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isOld) Color(0xFF92400E) else Color(0xFF1E40AF),
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0F172A)
-                                    )
-                                    Text(
-                                        text = "${bundle.master.employeePost} (${bundle.master.payLevel}) • PAN: ${bundle.master.pan}",
+                                        text = "${bundle.master.employeePost.ifBlank { "Employee" }} (${bundle.master.payLevel})",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFF475569)
+                                        color = Color(0xFF475569),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
+                                    if (bundle.master.pan.isNotBlank()) {
+                                        Text(
+                                            text = "PAN: ${bundle.master.pan}",
+                                            fontSize = 10.5.sp,
+                                            color = Color(0xFF64748B),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
 
                                 IconButton(onClick = { onDuplicate(bundle) }) {
@@ -262,29 +368,40 @@ fun EmployeeListScreen(
 
                             Spacer(modifier = Modifier.height(10.dp))
 
+                            val isPayable = activePayable > 0L
+                            val isRefundable = activePayable < 0L
+                            val statusLabel = when {
+                                isPayable -> "Payable"
+                                isRefundable -> "Refund"
+                                else -> "Nil"
+                            }
+                            val statusValue = "₹${IndianFormat.format(abs(activePayable))}"
+                            val statusBg = if (isPayable) Color(0xFFFEF2F2) else Color(0xFFECFDF5)
+                            val statusFg = if (isPayable) Color(0xFFB91C1C) else Color(0xFF047857)
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 MetricChip(
                                     label = "Gross",
-                                    value = "₹${IndianFormat.format(tax.row2GrossSalary)}",
-                                    bg = Color(0xFFECFDF5),
-                                    fg = Color(0xFF047857),
+                                    value = "₹${IndianFormat.format(activeGross)}",
+                                    bg = Color(0xFFF1F5F9),
+                                    fg = Color(0xFF0F2D6B),
                                     modifier = Modifier.weight(1f)
                                 )
                                 MetricChip(
-                                    label = "Tax",
-                                    value = "₹${IndianFormat.format(tax.row31TotalTaxLiability)}",
+                                    label = "Tax (${if (isOld) "Old" else "New"})",
+                                    value = "₹${IndianFormat.format(activeLiability)}",
                                     bg = Color(0xFFEFF6FF),
                                     fg = Color(0xFF1D4ED8),
                                     modifier = Modifier.weight(1f)
                                 )
                                 MetricChip(
-                                    label = "Payable",
-                                    value = "₹${IndianFormat.format(tax.payableOrRefundable)}",
-                                    bg = Color(0xFFFEF2F2),
-                                    fg = Color(0xFFC00000),
+                                    label = statusLabel,
+                                    value = statusValue,
+                                    bg = statusBg,
+                                    fg = statusFg,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
