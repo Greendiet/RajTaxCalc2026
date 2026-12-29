@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rajtax.calculator.data.EmployeeProfileBundle
@@ -289,16 +290,21 @@ fun EmployeeListScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
 
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
                                         Text(
                                             text = name,
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = Color(0xFF0F172A),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
                                         if (isSelected) {
-                                            Spacer(modifier = Modifier.width(4.dp))
                                             Icon(
                                                 imageVector = Icons.Default.CheckCircle,
                                                 contentDescription = "Selected",
@@ -306,39 +312,40 @@ fun EmployeeListScreen(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
-                                    }
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = "${bundle.master.employeePost.ifBlank { "Employee" }} (${bundle.master.payLevel})",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = Color(0xFF475569)
-                                        )
                                         Surface(
-                                            color = if (isOld) Color(0xFFFEF3C7) else Color(0xFFECFDF5),
+                                            color = if (isOld) Color(0xFFFEF3C7) else Color(0xFFEFF6FF),
                                             shape = RoundedCornerShape(50),
                                             border = BorderStroke(
-                                                0.6.dp,
-                                                if (isOld) Color(0xFFF59E0B) else Color(0xFF10B981)
+                                                0.8.dp,
+                                                if (isOld) Color(0xFFF59E0B) else Color(0xFF93C5FD)
                                             )
                                         ) {
                                             Text(
-                                                text = if (isOld) "Old Regime" else "New Regime",
-                                                fontSize = 9.sp,
+                                                text = if (isOld) "Old" else "New",
+                                                fontSize = 9.5.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (isOld) Color(0xFF92400E) else Color(0xFF065F46),
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                color = if (isOld) Color(0xFF92400E) else Color(0xFF1E40AF),
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp)
                                             )
                                         }
                                     }
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "${bundle.master.employeePost.ifBlank { "Employee" }} (${bundle.master.payLevel})",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFF475569),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                     if (bundle.master.pan.isNotBlank()) {
                                         Text(
                                             text = "PAN: ${bundle.master.pan}",
                                             fontSize = 10.5.sp,
-                                            color = Color(0xFF64748B)
+                                            color = Color(0xFF64748B),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }

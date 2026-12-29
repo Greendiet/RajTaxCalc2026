@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -282,7 +283,10 @@ fun ExtraPaymentsToOtherDialog(
                                         text = "${b.monthDisplay} • ${b.billTypeLabel}",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.5.sp,
-                                        color = Color(0xFF0F2D6B)
+                                        color = Color(0xFF0F2D6B),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f).padding(end = 6.dp)
                                     )
                                     Surface(
                                         color = Color(0xFFDBEAFE),
@@ -293,6 +297,8 @@ fun ExtraPaymentsToOtherDialog(
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFF1E40AF),
+                                            maxLines = 1,
+                                            softWrap = false,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                         )
                                     }
@@ -843,7 +849,10 @@ fun AutoFillDiffConfirmDialog(
                                             text = rowDiff.rowLabel,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 12.5.sp,
-                                            color = if (isChecked) Color(0xFF92400E) else Color(0xFF64748B)
+                                            color = if (isChecked) Color(0xFF92400E) else Color(0xFF64748B),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f).padding(end = 6.dp)
                                         )
                                         Surface(
                                             color = if (isChecked) Color(0xFFDBEAFE) else Color(0xFFE2E8F0),
@@ -854,6 +863,8 @@ fun AutoFillDiffConfirmDialog(
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (isChecked) Color(0xFF1E40AF) else Color(0xFF475569),
+                                                maxLines = 1,
+                                                softWrap = false,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                             )
                                         }

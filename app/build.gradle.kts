@@ -13,8 +13,8 @@ android {
         applicationId = "com.rajtax.calculator"
         minSdk = 24
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.5.1-beta"
+        versionCode = 10
+        versionName = "1.5.2-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

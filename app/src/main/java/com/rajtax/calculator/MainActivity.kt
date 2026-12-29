@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -327,31 +328,48 @@ class MainActivity : ComponentActivity() {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.padding(top = 4.dp)
+                                            modifier = Modifier.padding(top = 4.dp, end = 8.dp)
                                         ) {
                                             Surface(
                                                 color = Color.White.copy(alpha = 0.16f),
-                                                shape = RoundedCornerShape(50)
+                                                shape = RoundedCornerShape(50),
+                                                modifier = Modifier.weight(1f, fill = false)
                                             ) {
                                                 Text(
                                                     text = "${b.master.employeeName.ifBlank { "New Employee" }} • ${b.master.payLevel}",
                                                     color = Color.White,
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
                                                 )
                                             }
                                             Surface(
-                                                color = if (isOld) Color(0xFFF59E0B) else Color(0xFF10B981),
-                                                shape = RoundedCornerShape(50)
+                                                color = Color.White.copy(alpha = 0.22f),
+                                                shape = RoundedCornerShape(50),
+                                                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.35f))
                                             ) {
-                                                Text(
-                                                    text = if (isOld) "Old" else "New",
-                                                    color = Color.White,
-                                                    fontSize = 9.5.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                                )
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(6.dp)
+                                                            .clip(CircleShape)
+                                                            .background(if (isOld) Color(0xFFFBBF24) else Color(0xFF93C5FD))
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = if (isOld) "Old" else "New",
+                                                        color = Color.White,
+                                                        fontSize = 9.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
                                             }
                                         }
                                     }

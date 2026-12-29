@@ -2,8 +2,10 @@ package com.rajtax.calculator.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,13 +14,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HealthAndSafety
@@ -79,11 +84,11 @@ fun NewRegimeDeductionScreen(
         )
 
         SectionCard(
-            title = "नई कर व्यवस्था छूट (New Tax Regime • Sec 115BAC)",
+            title = "नई कर व्यवस्था कटौतियाँ (Sec 115BAC)",
             icon = Icons.Default.Savings
         ) {
             DropdownSelector(
-                label = "1. New Regime स्टैण्डर्ड डिडक्शन धारा 16 (ia)",
+                label = "1. स्टैंडर्ड डिडक्शन धारा 16 (ia)",
                 selected = inputs.standardDeduction,
                 options = config.stdDeductionOptions,
                 displayText = { "₹${fmt(it)}" },
@@ -97,7 +102,7 @@ fun NewRegimeDeductionScreen(
             )
 
             NumberInputField(
-                label = "3. धारा 80CCD(2) एनपीएस नियोक्ता अंशदान (upto ${config.npsMaxPercent}%)",
+                label = "3. धारा 80CCD(2) एनपीएस नियोक्ता अंशदान (अधिकतम ${config.npsMaxPercent}%)",
                 value = inputs.npsEmployerSec80CCD2,
                 onValueChange = { onUpdate(inputs.copy(npsEmployerSec80CCD2 = it)) }
             )
@@ -117,7 +122,7 @@ fun NewRegimeDeductionScreen(
 
         CommonOtherIncomeAndTaxCard(
             inputs = inputs,
-            includeHousePropertyNote = "6. गृह सम्पति से शुद्ध आय (किराया / अन्य)",
+            includeHousePropertyNote = "6. गृह संपत्ति से शुद्ध आय (किराया / अन्य)",
             onUpdate = onUpdate
         )
 
@@ -301,7 +306,7 @@ fun OldRegimeDeductionScreen(
             }
 
             NumberInputField(
-                label = "धारा 80CCD(2) नियोक्ता NPS अंशदान (upto ${config.npsMaxPercent}%)",
+                label = "धारा 80CCD(2) नियोक्ता NPS अंशदान (अधिकतम ${config.npsMaxPercent}%)",
                 value = inputs.npsEmployerSec80CCD2,
                 onValueChange = { onUpdate(inputs.copy(npsEmployerSec80CCD2 = it)) }
             )
@@ -372,7 +377,7 @@ fun OldRegimeDeductionScreen(
             )
 
             DropdownSelector(
-                label = "5(iv) Old Regime स्टैण्डर्ड डिडक्शन धारा 16(ia) (अधिकतम ₹50,000)",
+                label = "5(iv) पुरानी व्यवस्था स्टैंडर्ड डिडक्शन धारा 16(ia) (अधिकतम ₹50,000)",
                 selected = inputs.oldStdDeduction,
                 options = listOf(0L, 50_000L),
                 displayText = { "₹${fmt(it)}" },
@@ -392,7 +397,7 @@ fun OldRegimeDeductionScreen(
                     NumberInputField("5(i) मनोरंजन भत्ता धारा 16(ii) (अधिकतम ₹5,000)", inputs.oldEntertainmentAllow16ii, { onUpdate(inputs.copy(oldEntertainmentAllow16ii = it)) })
                     NumberInputField("5(ii) व्यवसाय कर धारा 16(iii) (अधिकतम ₹2,500)", inputs.oldProfessionalTax16iii, { onUpdate(inputs.copy(oldProfessionalTax16iii = it)) })
                     NumberInputField("5(iii) पारिवारिक पेंशन धारा 57 (Old max ₹15,000)", inputs.familyPensionSec57, { onUpdate(inputs.copy(familyPensionSec57 = it)) })
-                    NumberInputField("7(अ) गृह सम्पति से प्राप्त किराया (30% स्वतः घटेगा)", inputs.oldReceivedHouseRent, { onUpdate(inputs.copy(oldReceivedHouseRent = it)) })
+                    NumberInputField("7(अ) गृह संपत्ति से प्राप्त किराया (30% स्वतः घटेगा)", inputs.oldReceivedHouseRent, { onUpdate(inputs.copy(oldReceivedHouseRent = it)) })
                     NumberInputField("7(ब) गृह कर (Municipal House Tax)", inputs.oldMunicipalHouseTax, { onUpdate(inputs.copy(oldMunicipalHouseTax = it)) })
                     NumberInputField("8. बचत खाते पर ब्याज (Saving Bank Interest)", inputs.oldSavingBankInterest, { onUpdate(inputs.copy(oldSavingBankInterest = it)) })
                     NumberInputField("9(a) एफडी व अन्य जमा पर ब्याज (FD Interest)", inputs.oldFdOtherInterest, { onUpdate(inputs.copy(oldFdOtherInterest = it)) })
@@ -453,7 +458,7 @@ fun OldRegimeDeductionScreen(
         // 4. Shared Other Income / Relief 89 / Advance TDS
         CommonOtherIncomeAndTaxCard(
             inputs = inputs,
-            includeHousePropertyNote = "अन्य गृह सम्पति शुद्ध आय (यदि ऊपर प्राप्त किराया न भरा हो)",
+            includeHousePropertyNote = "अन्य गृह संपत्ति शुद्ध आय (यदि ऊपर प्राप्त किराया न भरा हो)",
             onUpdate = onUpdate
         )
 
@@ -471,75 +476,207 @@ private fun LiveComparisonBanner(
 ) {
     if (comparison == null) return
     val isNewBetter = comparison.recommendedRegime == SelectedTaxRegime.NEW
+    val isTie = comparison.savingsAmount == 0L
     val isThisTabActive = activeRegime == tabRegime
+
     Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFECFDF5)),
-        border = BorderStroke(1.dp, Color(0xFF86EFAC)),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = BorderStroke(1.dp, Color(0xFFD5E1F3)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.CompareArrows,
-                    contentDescription = null,
-                    tint = Color(0xFF047857)
+        Column {
+            // Subtle royal-navy tinted header bar
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFFF4F7FD))
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
+                    Surface(
+                        color = Color(0xFFE0ECFF),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.size(26.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.CompareArrows,
+                                contentDescription = null,
+                                tint = Color(0xFF0F2D6B),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "कर व्यवस्था तुलना",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.sp,
+                        color = Color(0xFF0B1E4B),
+                        maxLines = 1
+                    )
+                }
+
+                if (isThisTabActive) {
+                    Surface(
+                        color = Color(0xFF0F2D6B),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "PDF हेतु चयनित",
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onActivateThisRegime,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, Color(0xFF1D4ED8)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.height(27.dp)
+                    ) {
+                        Text(
+                            text = "यह चुनें",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF1D4ED8),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            // Two crisp side-by-side tax tiles
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                CompareRegimeTile(
+                    title = "New Regime",
+                    amountText = "₹${fmt(comparison.newLiability)}",
+                    isLower = !isTie && isNewBetter,
+                    isCurrentTab = tabRegime == SelectedTaxRegime.NEW,
+                    modifier = Modifier.weight(1f)
                 )
-                Text(
-                    text = " न्यू: ₹${fmt(comparison.newLiability)}  vs  ओल्ड: ₹${fmt(comparison.oldLiability)}",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.5.sp,
-                    color = Color(0xFF065F46)
+                CompareRegimeTile(
+                    title = "Old Regime",
+                    amountText = "₹${fmt(comparison.oldLiability)}",
+                    isLower = !isTie && !isNewBetter,
+                    isCurrentTab = tabRegime == SelectedTaxRegime.OLD,
+                    modifier = Modifier.weight(1f)
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
+
+            // Refined savings summary strip
+            Surface(
+                color = Color(0xFFF8FAFC),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(0.8.dp, Color(0xFFE2E8F0)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+            ) {
+                Text(
+                    text = when {
+                        isTie -> "दोनों कर व्यवस्थाओं में समान टैक्स देय है।"
+                        isNewBetter -> "कर बचत सुझाव: New Regime में ₹${fmt(comparison.savingsAmount)} कम टैक्स देय है।"
+                        else -> "कर बचत सुझाव: Old Regime में ₹${fmt(comparison.savingsAmount)} कम टैक्स देय है।"
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF1E3A8A),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompareRegimeTile(
+    title: String,
+    amountText: String,
+    isLower: Boolean,
+    isCurrentTab: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = when {
+        isLower -> Color(0xFF1D4ED8)
+        isCurrentTab -> Color(0xFF93C5FD)
+        else -> Color(0xFFE2E8F0)
+    }
+    val bgColor = if (isLower) Color(0xFFEFF6FF) else Color(0xFFF8FAFC)
+    Surface(
+        color = bgColor,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(if (isLower) 1.2.dp else 0.8.dp, borderColor),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = if (comparison.savingsAmount == 0L) {
-                        "दोनों व्यवस्थाओं में टैक्स बराबर है"
-                    } else if (isNewBetter) {
-                        "✅ Best Choice: New (₹${fmt(comparison.savingsAmount)} बचत)"
-                    } else {
-                        "✅ Best Choice: Old (₹${fmt(comparison.savingsAmount)} बचत)"
-                    },
-                    fontSize = 11.sp,
+                    text = title,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF047857),
-                    modifier = Modifier.weight(1f)
+                    color = Color(0xFF475569),
+                    maxLines = 1
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                if (isThisTabActive) {
-                    Surface(
-                        color = Color(0xFF065F46),
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            text = "PDF में सक्रिय ✓",
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                        )
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = onActivateThisRegime,
-                        shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                        modifier = Modifier.height(28.dp)
-                    ) {
-                        Text(
-                            text = if (tabRegime == SelectedTaxRegime.OLD) "Old चुनें" else "New चुनें",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                if (isLower) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF0F766E))
+                    )
                 }
             }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = amountText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (isLower) Color(0xFF0B1E4B) else Color(0xFF334155),
+                maxLines = 1
+            )
+            Text(
+                text = if (isLower) "सबसे कम टैक्स" else "कुल देय टैक्स",
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (isLower) Color(0xFF0F766E) else Color(0xFF64748B),
+                maxLines = 1
+            )
         }
     }
 }
@@ -551,7 +688,7 @@ private fun CommonOtherIncomeAndTaxCard(
     onUpdate: (IncomeDeductionInputs) -> Unit
 ) {
     SectionCard(
-        title = "अन्य आय, धारा 89 राहत व अग्रिम कर (Common)",
+        title = "अन्य आय, धारा 89 राहत व अग्रिम कर (दोनों हेतु)",
         icon = Icons.Default.AccountBalanceWallet
     ) {
         NumberInputField(
@@ -562,13 +699,13 @@ private fun CommonOtherIncomeAndTaxCard(
         )
 
         NumberInputField(
-            label = "अन्य स्रोत से आय (FD/बचत/ब्याज — दोनों में मान्य)",
+            label = "अन्य स्रोत से आय (FD / बचत ब्याज — दोनों में मान्य)",
             value = inputs.otherIncome,
             onValueChange = { onUpdate(inputs.copy(otherIncome = it)) }
         )
 
         NumberInputField(
-            label = "धारा 89 के अन्तर्गत राहत (Relief u/s 89)",
+            label = "धारा 89 के अंतर्गत राहत (Relief u/s 89)",
             value = inputs.reliefSec89,
             onValueChange = { onUpdate(inputs.copy(reliefSec89 = it)) }
         )
@@ -579,7 +716,7 @@ private fun CommonOtherIncomeAndTaxCard(
             onValueChange = { onUpdate(inputs.copy(advanceTaxOtherTds = it)) }
         )
         Text(
-            text = "नोट: यहाँ भरी गई अन्य आय (otherIncome) दोनों व्यवस्थाओं में जुड़ती है। Old Regime के धारा 8/9 में अलग ब्याज फ़ील्ड केवल Old Regime में ही लागू होते हैं।",
+            text = "नोट: यहाँ दर्ज अन्य आय दोनों कर व्यवस्थाओं में जुड़ती है। Old Regime के धारा 8/9 में दर्ज ब्याज केवल Old Regime पर लागू होते हैं।",
             fontSize = 10.sp,
             lineHeight = 13.5.sp,
             color = Color(0xFF64748B),

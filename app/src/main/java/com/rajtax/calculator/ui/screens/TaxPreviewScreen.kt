@@ -126,11 +126,11 @@ fun TaxPreviewScreen(
             .verticalScroll(rememberScrollState())
             .padding(12.dp)
     ) {
-        // Offline Best Choice Recommendation Banner
+        // Tax-Saving Suggestion Banner
         Surface(
-            color = Color(0xFFECFDF5),
+            color = Color(0xFFF0F6FF),
             shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.2.dp, Color(0xFF6EE7B7)),
+            border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
             modifier = Modifier.fillMaxWidth()
         ) {
             val recTitle = if (effectiveComparison.recommendedRegime == SelectedTaxRegime.NEW) {
@@ -142,20 +142,28 @@ fun TaxPreviewScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = null,
-                    tint = Color(0xFF059669),
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    color = Color(0xFFDBEAFE),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = Color(0xFF1D4ED8),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = if (effectiveComparison.savingsAmount == 0L) {
                         "दोनों कर व्यवस्थाओं में कुल देय टैक्स समान (₹${fmt(effectiveComparison.newLiability)}) है।"
                     } else {
-                        "ऑफलाइन अनुशंसा: $recTitle चुनने पर आपकी ₹${fmt(effectiveComparison.savingsAmount)} की कर बचत होती है!"
+                        "कर बचत सुझाव: $recTitle चुनने पर आपके ₹${fmt(effectiveComparison.savingsAmount)} बचेंगे।"
                     },
-                    color = Color(0xFF065F46),
+                    color = Color(0xFF0B1E4B),
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp
                 )
@@ -420,13 +428,13 @@ private fun NewRegimeLedgerRows(
     TaxRow("2", "आय : वित्तीय वर्ष ${config.fyLabel} में प्राप्त कुल वेतन", fmt(tax.row2GrossSalary))
     TaxRow("3", "घटायें- धारा 10(14) कर मुक्त भत्ते", fmt(tax.row3ExemptSec10_14))
     TaxRow("4", "शेष (2-3)", fmt(tax.row4Balance), bold = true)
-    TaxRow("5", "स्टैण्डर्ड डिडक्शन ${fmt(config.stdDeductionDefault)} (अधिकतम) धारा 16(ia)", fmt(tax.row5StdDeduction))
-    TaxRow("6", "एनपीएस में नियोक्ता अंशदान धारा 80CCD(2) upto ${config.npsMaxPercent}%", fmt(tax.row6NpsEmployer))
+    TaxRow("5", "स्टैंडर्ड डिडक्शन ${fmt(config.stdDeductionDefault)} (अधिकतम) धारा 16(ia)", fmt(tax.row5StdDeduction))
+    TaxRow("6", "एनपीएस में नियोक्ता अंशदान धारा 80CCD(2) अधिकतम ${config.npsMaxPercent}%", fmt(tax.row6NpsEmployer))
     TaxRow("7", "पारिवारिक पेंशन मानक कटौती धारा 57 (अधिकतम ${fmt(config.familyPensionMaxLimit)})", fmt(tax.row7FamilyPensionDed))
     TaxRow("8", "नई कर व्यवस्था के तहत कोई अन्य कटौती", fmt(tax.row8OtherDeduction))
     TaxRow("9", "कुल कटौती (5 + 6 + 7 + 8)", fmt(tax.row9TotalDeduction), bold = true)
     TaxRow("10", "शेष (4-9)", fmt(tax.row10Balance), bold = true)
-    TaxRow("11", "गृह सम्पति से आय", fmt(tax.row11HousePropertyIncome))
+    TaxRow("11", "गृह संपत्ति से आय", fmt(tax.row11HousePropertyIncome))
     TaxRow("12", "अन्य आय (बचत ब्याज/FD/RD/MIS/अन्य)", fmt(tax.row12OtherIncome))
     TaxRow("13", "योग (11+12)", fmt(tax.row13TotalOtherIncome), bold = true)
     TaxRow("14", "कर योग्य आय (10 + 13)", fmt(tax.row14TaxableIncome), bold = true, color = Color(0xFFC00000))
@@ -484,9 +492,9 @@ private fun OldRegimeLedgerRows(
     TaxRow("5(i)", "मनोरंजन भत्ता धारा 16(ii) के अंतर्गत (अधिकतम 5,000)", fmt(oldTax.entertainmentAllow16ii))
     TaxRow("5(ii)", "व्यवसाय कर धारा 16(iii) के अंतर्गत (अधिकतम 2,500)", fmt(oldTax.professionalTax16iii))
     TaxRow("5(iii)", "पारिवारिक पेंशन मानक कटौती धारा 57 (अधिकतम 15,000)", fmt(oldTax.familyPensionDedOld))
-    TaxRow("5(iv)", "स्टैण्डर्ड डिडेक्शन (Standard Deduction) 50,000 (अधिकतम)", fmt(oldTax.stdDeductionSec16))
+    TaxRow("5(iv)", "स्टैंडर्ड डिडक्शन (Standard Deduction) 50,000 (अधिकतम)", fmt(oldTax.stdDeductionSec16))
     TaxRow("6", "शेष (4 - 5) [कुल धारा 16/57 कटौती ₹${fmt(oldTax.totalSec16And57Deductions)}]", fmt(oldTax.netSalaryIncome), bold = true)
-    TaxRow("7(अ)", "गृह सम्पति से आय : प्राप्त किराया (अन्य: ₹${fmt(bundle.deductions.housePropertyIncome)})", fmt(oldTax.receivedHouseRent))
+    TaxRow("7(अ)", "गृह संपत्ति से आय : प्राप्त किराया (अन्य: ₹${fmt(bundle.deductions.housePropertyIncome)})", fmt(oldTax.receivedHouseRent))
     TaxRow("7(ब)", "घटाइये: 30% (₹${fmt(oldTax.rentThirtyPercentDed)}) + ऋण ब्याज 24(b) (₹${fmt(oldTax.homeLoan24bClaimed)}) + गृह कर (₹${fmt(oldTax.municipalHouseTax)})", fmt(oldTax.totalHousePropDeduction))
     TaxRow("7", "शेष -/+ (7(अ) व 7(ब) का, अधिकतम हानि छूट ₹2,00,000)", fmt(oldTax.housePropertyNetIncome), bold = true)
     TaxRow("8", "बचत खाता ब्याज ₹${fmt(oldTax.savingBankInterest)} + अन्य स्रोत ₹${fmt(oldTax.otherIncome)} | कुल शेष (6+7)", fmt(oldTax.netSalaryIncome + oldTax.housePropertyNetIncome))
@@ -555,12 +563,12 @@ private fun RegimeCompareCard(
 ) {
     val borderColor = when {
         isSelected -> Color(0xFF0F2D6B)
-        isBestChoice -> Color(0xFF10B981)
+        isBestChoice -> Color(0xFF0F766E)
         else -> Color(0xFFCBD5E1)
     }
     val bg = when {
         isSelected -> Color(0xFFF0F6FF)
-        isBestChoice -> Color(0xFFF0FDF4)
+        isBestChoice -> Color(0xFFF8FAFC)
         else -> Color.White
     }
 
@@ -602,23 +610,25 @@ private fun RegimeCompareCard(
                 }
             }
 
-            if (isBestChoice) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Surface(
-                    color = Color(0xFFDCFCE7),
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(0.8.dp, Color(0xFF86EFAC))
-                ) {
-                    Text(
-                        text = "Best Choice",
-                        color = Color(0xFF166534),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(modifier = Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) {
+                if (isBestChoice) {
+                    Surface(
+                        color = Color(0xFFCCFBF1),
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(0.8.dp, Color(0xFF5EEAD4))
+                    ) {
+                        Text(
+                            text = "बेहतर विकल्प",
+                            color = Color(0xFF115E59),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.5.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
                 }
-            } else {
-                Spacer(modifier = Modifier.height(6.dp))
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -675,7 +685,7 @@ private fun OldRegimeSlabReferenceCard(
                 color = Color(0xFF0F172A)
             )
             Text(
-                text = "स्टैण्डर्ड डिडक्शन: ₹50,000 • 80C (GPF/SI/LIC/PPF): ₹1,50,000 तक",
+                text = "स्टैंडर्ड डिडक्शन: ₹50,000 • 80C (GPF/SI/LIC/PPF): ₹1,50,000 तक",
                 fontSize = 11.sp,
                 color = Color(0xFF475569),
                 modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
