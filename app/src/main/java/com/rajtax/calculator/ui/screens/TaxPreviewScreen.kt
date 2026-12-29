@@ -24,8 +24,7 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -126,47 +125,99 @@ fun TaxPreviewScreen(
             .verticalScroll(rememberScrollState())
             .padding(12.dp)
     ) {
-        // Tax-Saving Suggestion Banner
+        // Eye-Catching Tax-Saving Spotlight Banner
+        val hasSavings = effectiveComparison.savingsAmount > 0L
+        val bannerGradient = if (hasSavings) {
+            listOf(Color(0xFF064E3B), Color(0xFF047857), Color(0xFF0D9488))
+        } else {
+            listOf(Color(0xFF0B1E4B), Color(0xFF1E3A8A), Color(0xFF2563EB))
+        }
         Surface(
-            color = Color(0xFFF0F6FF),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
-            modifier = Modifier.fillMaxWidth()
+            shape = RoundedCornerShape(18.dp),
+            shadowElevation = 4.dp,
+            color = Color.Transparent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
         ) {
             val recTitle = if (effectiveComparison.recommendedRegime == SelectedTaxRegime.NEW) {
-                "New Tax Regime (Sec 115BAC)"
+                "New Tax Regime"
             } else {
-                "Old Tax Regime (80C / HRA / 80D)"
+                "Old Tax Regime"
+            }
+            val recSub = if (effectiveComparison.recommendedRegime == SelectedTaxRegime.NEW) {
+                "Sec 115BAC"
+            } else {
+                "80C / HRA / 80D"
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.horizontalGradient(bannerGradient))
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Surface(
-                    color = Color(0xFFDBEAFE),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.size(30.dp)
+                    color = if (hasSavings) Color(0xFFF59E0B) else Color.White.copy(alpha = 0.2f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.size(38.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Default.CheckCircle,
+                            imageVector = if (hasSavings) Icons.Default.Star else Icons.Default.CheckCircle,
                             contentDescription = null,
-                            tint = Color(0xFF1D4ED8),
-                            modifier = Modifier.size(18.dp)
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = if (effectiveComparison.savingsAmount == 0L) {
-                        "दोनों कर व्यवस्थाओं में कुल देय टैक्स समान (₹${fmt(effectiveComparison.newLiability)}) है।"
-                    } else {
-                        "कर बचत सुझाव: $recTitle चुनने पर आपके ₹${fmt(effectiveComparison.savingsAmount)} बचेंगे।"
-                    },
-                    color = Color(0xFF0B1E4B),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp
-                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = if (hasSavings) "कर बचत सुझाव • Best Choice" else "कर तुलना परिणाम",
+                        color = if (hasSavings) Color(0xFFFDE68A) else Color.White.copy(alpha = 0.85f),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (hasSavings) {
+                            "$recTitle ($recSub) आपके लिए सबसे बेहतर है"
+                        } else {
+                            "दोनों कर व्यवस्थाओं में समान टैक्स (₹${fmt(effectiveComparison.newLiability)}) देय है"
+                        },
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+                if (hasSavings) {
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(12.dp),
+                        shadowElevation = 2.dp
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "आपकी बचत",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF047857)
+                            )
+                            Text(
+                                text = "₹${fmt(effectiveComparison.savingsAmount)}",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF064E3B),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -279,23 +330,20 @@ fun TaxPreviewScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        SummaryMiniBox("Gross Salary", "₹${fmt(activeGross)}", Color(0xFF0F2D6B), Modifier.weight(1f))
-                        SummaryMiniBox("Tax Liability", "₹${fmt(activeLiability)}", Color(0xFF1D4ED8), Modifier.weight(1f))
-                        SummaryMiniBox("TDS Paid", "₹${fmt(activeDeposited)}", Color(0xFF047857), Modifier.weight(1f))
+                        SummaryMiniBox("Gross Salary", "₹${fmt(activeGross)}", Color(0xFF0F2D6B), Color(0xFFF4F7FD), Modifier.weight(1f))
+                        SummaryMiniBox("Tax Liability", "₹${fmt(activeLiability)}", Color(0xFF1D4ED8), Color(0xFFEFF6FF), Modifier.weight(1f))
+                        SummaryMiniBox("TDS Paid", "₹${fmt(activeDeposited)}", Color(0xFF047857), Color(0xFFECFDF5), Modifier.weight(1f))
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     val activeRegimeShort = if (selectedRegime == SelectedTaxRegime.NEW) "New Regime" else "Old Regime"
-                    Button(
+                    GradientActionButton(
+                        text = "Open A4 PDF (GA55A + $activeRegimeShort)",
+                        icon = Icons.Default.PictureAsPdf,
                         onClick = onOpenCombinedPdf,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F2D6B)),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Icon(Icons.Default.PictureAsPdf, contentDescription = null)
-                        Text(" Open A4 PDF (GA55A + $activeRegimeShort)", fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
-                    }
+                        height = 50.dp
+                    )
 
                     Spacer(modifier = Modifier.height(8.dp))
 
@@ -562,80 +610,156 @@ private fun RegimeCompareCard(
     modifier: Modifier = Modifier
 ) {
     val borderColor = when {
-        isSelected -> Color(0xFF0F2D6B)
-        isBestChoice -> Color(0xFF0F766E)
+        isSelected && isBestChoice -> Color(0xFF059669)
+        isSelected -> Color(0xFF1E3A8A)
+        isBestChoice -> Color(0xFF10B981)
         else -> Color(0xFFCBD5E1)
     }
+    val topBarGradient = when {
+        isSelected && isBestChoice -> listOf(Color(0xFF047857), Color(0xFF0D9488))
+        isSelected -> listOf(Color(0xFF0B1E4B), Color(0xFF2563EB))
+        isBestChoice -> listOf(Color(0xFF10B981), Color(0xFF14B8A6))
+        else -> listOf(Color(0xFFCBD5E1), Color(0xFFE2E8F0))
+    }
     val bg = when {
-        isSelected -> Color(0xFFF0F6FF)
-        isBestChoice -> Color(0xFFF8FAFC)
+        isSelected && isBestChoice -> Color(0xFFF0FDF8)
+        isSelected -> Color(0xFFF0F5FF)
+        isBestChoice -> Color(0xFFF7FEFB)
         else -> Color.White
     }
 
     Surface(
         color = bg,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
-        shadowElevation = if (isSelected) 4.dp else 1.dp,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(if (isSelected) 2.dp else 1.2.dp, borderColor),
+        shadowElevation = if (isSelected) 6.dp else if (isBestChoice) 3.dp else 1.dp,
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable { onClick() }
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp,
-                        color = Color(0xFF0F172A)
-                    )
-                    Text(
-                        text = subtitle,
-                        fontSize = 10.5.sp,
-                        color = Color(0xFF64748B)
-                    )
-                }
-                if (isSelected) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "Selected",
-                        tint = Color(0xFF0F2D6B),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-            Box(modifier = Modifier.height(22.dp), contentAlignment = Alignment.CenterStart) {
-                if (isBestChoice) {
-                    Surface(
-                        color = Color(0xFFCCFBF1),
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(0.8.dp, Color(0xFF5EEAD4))
-                    ) {
+        Column {
+            // Vivid top focus accent bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .background(Brush.horizontalGradient(topBarGradient))
+            )
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "बेहतर विकल्प",
-                            color = Color(0xFF115E59),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 9.5.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            text = title,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 14.5.sp,
+                            color = Color(0xFF0F172A)
+                        )
+                        Text(
+                            text = subtitle,
+                            fontSize = 10.5.sp,
+                            color = Color(0xFF64748B)
+                        )
+                    }
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Selected",
+                            tint = if (isBestChoice) Color(0xFF059669) else Color(0xFF1E3A8A),
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(6.dp))
-            CompareMetricLine("Gross Salary", totalIncome, bold = false)
-            CompareMetricLine("Taxable", taxableIncome, bold = false)
-            Spacer(modifier = Modifier.height(3.dp))
-            CompareMetricLine("Net Tax", netTax, bold = true, valueColor = Color(0xFFC00000))
+                Spacer(modifier = Modifier.height(7.dp))
+                Box(modifier = Modifier.height(24.dp), contentAlignment = Alignment.CenterStart) {
+                    if (isBestChoice) {
+                        Surface(
+                            color = Color.Transparent,
+                            shape = RoundedCornerShape(50),
+                            shadowElevation = 2.dp
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(Color(0xFF059669), Color(0xFF0D9488))
+                                        )
+                                    )
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Star,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFDE68A),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = "Best Choice",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(7.dp))
+                CompareMetricLine("Gross Salary", totalIncome, bold = false)
+                CompareMetricLine("Taxable", taxableIncome, bold = false)
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    color = if (isBestChoice) Color(0xFFDCFCE7) else Color(0xFFFEF2F2),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        0.8.dp,
+                        if (isBestChoice) Color(0xFF86EFAC) else Color(0xFFFECACA)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Net Tax",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isBestChoice) Color(0xFF065F46) else Color(0xFF991B1B)
+                        )
+                        Text(
+                            text = netTax,
+                            fontSize = 11.8.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isBestChoice) Color(0xFF047857) else Color(0xFFB91C1C),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    text = if (isSelected) "PDF के लिए चयनित" else "चुनने के लिए टैप करें",
+                    fontSize = 9.5.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) {
+                        if (isBestChoice) Color(0xFF047857) else Color(0xFF1D4ED8)
+                    } else Color(0xFF94A3B8),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }
@@ -770,20 +894,21 @@ private fun SummaryMiniBox(
     label: String,
     value: String,
     color: Color,
+    bgColor: Color = Color(0xFFF8FAFC),
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = Color(0xFFF8FAFC),
+        color = bgColor,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.2f)),
         modifier = modifier
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp)
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
         ) {
-            Text(text = label, fontSize = 10.sp, color = Color(0xFF64748B), fontWeight = FontWeight.Medium)
-            Text(text = value, fontSize = 12.sp, color = color, fontWeight = FontWeight.Bold)
+            Text(text = label, fontSize = 10.sp, color = color.copy(alpha = 0.8f), fontWeight = FontWeight.SemiBold)
+            Text(text = value, fontSize = 12.sp, color = color, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
         }
     }
 }
